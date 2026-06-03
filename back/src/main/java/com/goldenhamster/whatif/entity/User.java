@@ -31,4 +31,14 @@ public class User extends BaseEntity {
     private String nickname;
 
     private LocalDateTime deletedAt;
+
+    private User(String username, String password, String nickname) {
+        this.username = username;
+        this.password = password;
+        this.nickname = nickname;
+    }
+
+    public static User create(String username, String password, String nickname) {
+        return new User(username, password, nickname);
+    }
 }

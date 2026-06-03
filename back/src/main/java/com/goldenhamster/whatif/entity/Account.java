@@ -20,6 +20,8 @@ import lombok.NoArgsConstructor;
 @Entity
 public class Account extends BaseEntity {
 
+    private static final BigDecimal ZERO_BALANCE = new BigDecimal("0.00000000");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -33,4 +35,14 @@ public class Account extends BaseEntity {
 
     @Column(nullable = false, precision = 19, scale = 8)
     private BigDecimal lockedBalance;
+
+    private Account(User user, BigDecimal availableBalance, BigDecimal lockedBalance) {
+        this.user = user;
+        this.availableBalance = availableBalance;
+        this.lockedBalance = lockedBalance;
+    }
+
+    public static Account createInitial(User user, BigDecimal initialBalance) {
+        return new Account(user, initialBalance, ZERO_BALANCE);
+    }
 }
