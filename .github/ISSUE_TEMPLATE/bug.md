@@ -1,8 +1,6 @@
 ---
 name: Bug
 about: 버그 수정
-title: "[BUG] "
-labels: bug
 ---
 
 ## 🐞 문제 설명

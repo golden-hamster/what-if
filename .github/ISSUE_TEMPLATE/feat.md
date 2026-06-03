@@ -1,8 +1,6 @@
 ---
 name: Feature
 about: 새로운 기능 개발 및 기능 고도화
-title: "[FEAT] "
-labels: feat
 ---
 
 ## 📌 배경

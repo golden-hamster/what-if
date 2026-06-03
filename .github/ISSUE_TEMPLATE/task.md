@@ -1,8 +1,6 @@
 ---
 name: Task
 about: 기타 작업
-title: "[TASK] "
-labels: chore
 ---
 
 ## 📌 작업 목적

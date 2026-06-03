@@ -1,8 +1,6 @@
 ---
 name: Performance
 about: 성능 개선 및 최적화
-title: "[PERF] "
-labels: perf
 ---
 
 ## 📌 배경
