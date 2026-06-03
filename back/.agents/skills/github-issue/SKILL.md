@@ -1,12 +1,12 @@
 ---
 name: github-issue
-description: GitHub CLI로 GitHub issue를 읽고 백엔드 작업을 시작한다. Codex가 issue 번호나 URL을 받아 issue를 가져오고, 요구사항을 요약하고, 관련 코드를 조사하고, .agents/templates/PLAN.md로 계획을 작성한 뒤 구현 전 사용자 승인을 기다려야 할 때 사용한다.
+description: GitHub CLI로 GitHub issue를 읽고 백엔드 작업 계획을 작성한다. Codex가 issue 번호나 URL을 받아 issue를 가져오고, 요구사항을 요약하고, 관련 코드를 조사하고, .agents/templates/PLAN.md로 계획을 작성한 뒤 구현 전 사용자 승인을 기다려야 할 때 사용한다.
 ---
 
 # GitHub Issue 작업 시작
 
 ## 목적
-GitHub issue를 검토된 구현 계획으로 바꾸고, 사용자 승인 후 구현을 시작한다.
+GitHub issue를 검토된 구현 계획으로 바꾸고 사용자 승인을 기다린다.
 
 ## 사전 조건
 - GitHub CLI `gh`를 우선 사용한다.
@@ -69,4 +69,4 @@ GitHub issue를 검토된 구현 계획으로 바꾸고, 사용자 승인 후 �
 - issue title
 - plan path
 - 주요 risk
-- 구현이 승인 대기 중이라는 사실
+- 승인 필요 여부

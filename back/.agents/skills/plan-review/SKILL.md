@@ -1,6 +1,6 @@
 ---
 name: plan-review
-description: 코딩 전에 기존 구현 계획을 리뷰한다. Codex가 plan 승인, 보완, 반박, 정교화 요청을 받았거나 .agents/plans 아래 계획 또는 high-impact 변경 계획을 검토해야 할 때 사용한다.
+description: 코딩 전에 기존 구현 계획을 리뷰하고 보완한다. Codex가 plan 승인, 보완, 반박, 정교화 요청을 받았거나 .agents/plans 아래 계획 또는 high-impact 변경 계획을 검토해야 할 때 사용한다.
 ---
 
 # 계획 리뷰
@@ -14,7 +14,7 @@ description: 코딩 전에 기존 구현 계획을 리뷰한다. Codex가 plan �
 3. 요청과 관련된 코드, 테스트, 설정을 확인한다.
 4. 아래 검토 관점으로 plan을 리뷰한다.
 5. 문제가 있으면 plan을 수정한 뒤 다시 검토한다.
-6. 집중해서 반영할 변경을 제안하거나 구현을 진행해도 되는지 확인한다.
+6. 집중해서 반영할 변경을 제안하거나 최종 plan으로 정리한다.
 
 ## 검토 관점
 - Architecture: module boundary와 `Controller -> Service -> Repository` 흐름을 지키는가?
@@ -44,6 +44,6 @@ description: 코딩 전에 기존 구현 계획을 리뷰한다. Codex가 plan �
 - unresolved ambiguity를 추측하지 않고 명시한다.
 
 ## 산출물
-plan 자체를 수정한 뒤, 사용자에게는 최종 plan 요약만 제시한다.
+plan 자체를 수정한 뒤, 사용자에게는 최종 plan 요약과 plan path를 제시한다.
 
-문제가 남아 있으면 blocking issue부터 말한다. plan이 준비되었으면 명확히 말하고, 의미 있는 caveat만 포함한다.
+문제가 남아 있으면 blocking issue부터 말한다. plan이 준비되었으면 의미 있는 caveat만 포함한다.

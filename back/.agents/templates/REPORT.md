@@ -1,5 +1,7 @@
 # 작업 보고
 
+보고서는 기본적으로 한국어로 작성한다. file path, class name, command, API field 같은 식별자는 원문을 유지한다.
+
 ## 1. 변경한 파일
 - `path/to/file`: 변경 요약
 

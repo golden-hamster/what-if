@@ -45,11 +45,12 @@ back/
 2. GitHub issue 기반 작업이면 `github-issue` skill로 issue를 조회하고 요구사항을 정리한다.
 3. 기능 추가, 버그 수정, high-impact 변경, 사용자가 계획을 요청한 작업은 `plan` skill과 `.agents/templates/PLAN.md`를 사용해 계획을 작성한다.
 4. high-impact 변경이거나 계획 검토 요청이 있으면 `plan-review` skill로 보완한다.
-5. 사용자가 승인하거나 명확히 진행을 요청하면 `AGENTS.md`와 관련 rule을 따라 구현한다.
-6. 테스트 작성 또는 재구성이 필요하면 `testing` skill을 적용한다.
-7. 구현과 검증 후 `code-review` skill로 변경 diff를 self-review한다.
-8. 구현 작업은 `.agents/templates/REPORT.md`를 사용해 `.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 기록한다.
-9. commit 또는 PR 요청이 있으면 `commit` skill, `pull-request` skill, `.agents/rules/git-workflow.md`, `.agents/templates/PR.md`를 따른다.
+5. plan이 필요한 작업은 최종 plan 요약과 plan path를 사용자에게 보여주고 승인을 기다린다.
+6. 사용자가 plan을 확인하고 구현을 승인하면 `AGENTS.md`와 관련 rule을 따라 구현한다.
+7. 테스트 작성 또는 재구성이 필요하면 `testing` skill을 적용한다.
+8. 구현과 검증 후 `code-review` skill로 변경 diff를 self-review한다.
+9. 구현 작업은 `.agents/templates/REPORT.md`를 사용해 `.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
+10. commit 또는 PR 요청이 있으면 `commit` skill, `pull-request` skill, `.agents/rules/git-workflow.md`, `.agents/templates/PR.md`를 따른다.
 
 작업 완료 후 사용자에게 보내는 최종 응답에는 이번 작업에서 사용한 skill 이름을 포함한다.
 
@@ -105,7 +106,7 @@ cd back
 - 변경한 영역에 맞는 최소 검증 명령을 실행하고 결과를 보고한다.
 
 ## 승인 게이트
-다음 변경은 high-impact 변경으로 취급한다. 구현 전에 범위, 변경 파일, 검증 방법, 위험을 설명하고 사용자 승인을 받는다.
+다음 변경은 high-impact 변경으로 취급한다. 구현 전에 plan-review를 거치고 사용자 승인을 받는다.
 
 - 데이터베이스 스키마 변경
 - 의존성 추가
@@ -118,13 +119,13 @@ cd back
 작은 문서 수정이나 단일 파일 수정은 별도 plan 없이 편집 전 scope 공유로 진행할 수 있다.
 
 ## 작업 추적
-작업 보고서를 작성하는 경우 AI 작업을 추적 가능하게 요청 단위의 로그를 남긴다.
+구현 작업 보고서는 `.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
 
 - `User Request`: 작업에 직접 영향을 준 사용자 요청
 - `Agent Interpretation`: 요청을 작업 기준으로 해석한 내용
 - `Tool Use Log`: 파일 조회, 검색, 테스트, 빌드, git, 외부 문서 조회의 핵심 요약
 
-Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요약만 기록한다.
+Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요약을 한국어로 기록한다. file path, class name, command, API field 같은 식별자는 원문을 유지한다.
 
 ## 완료 체크리스트
 1. 변경한 영역에 맞는 검증 명령을 실행한다.
