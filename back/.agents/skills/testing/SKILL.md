@@ -9,7 +9,7 @@ description: backend 중심 테스트 전략과 TDD workflow를 다룬다. Codex
 실제 regression을 잡는 high-signal test를 작성한다. domain test는 순수하고 빠르게 유지하고, repository/service test는 실제 persistence를 사용하며, API flow는 HTTP/security까지 포함한다. mock은 외부 시스템에 제한적으로 사용한다.
 
 ## 시작 절차
-1. production code, 주변 test, `AGENTS.md`, `.agents/rules/testing.md`, API/security rule을 읽는다.
+1. production code, 주변 test, `AGENTS.md`, 관련 API/security rule을 읽는다.
 2. 코드를 작성하기 전에 behavior, risk, test layer를 식별한다.
 3. 편집 전에 scope를 말한다. 변경 파일, test layer, validation command, risk를 포함한다.
 4. 서로 다른 test layer는 별도 class로 분리한다.
@@ -32,7 +32,7 @@ description: backend 중심 테스트 전략과 TDD workflow를 다룬다. Codex
 - Mockito-only service test는 대상 logic이 pure branching 또는 collaborator decision이고 Spring integration test가 신뢰를 거의 추가하지 않을 때 사용한다.
 
 ## Test Tag와 Gradle Task
-- test suite가 커지면 backend test에는 layer tag를 붙인다.
+- test suite가 커져 suite 분리가 실제로 필요할 때 backend test에는 layer tag를 붙인다.
   - domain unit test, pure Mockito unit test: `@Tag(TestTags.UNIT)`
   - repository/service integration test: `@Tag(TestTags.INTEGRATION)`
   - HTTP/security API E2E test: `@Tag(TestTags.E2E)`
@@ -166,6 +166,12 @@ class UserServiceIntegrationTest {
 - bug fix는 먼저 bug를 재현하는 test를 가장 작고 의미 있는 layer에 추가한다.
 
 ## 프로젝트 검증
+- 변경한 영역에 가장 가까운 검증을 실행한다.
 - backend test 변경: `cd back && .\gradlew.bat test`.
 - backend build 설정, 의존성, 전역 설정 변경: `cd back && .\gradlew.bat build`.
+- Unix 환경에서는 `cd back && ./gradlew test` 또는 `cd back && ./gradlew build`를 사용한다.
+- 문서만 바꾼 경우 애플리케이션 테스트는 생략할 수 있다. 이 경우 문서 구조, 참조 경로, diff 확인처럼 변경에 맞는 검증을 수행한다.
+- 검증 후 수정 대상은 현재 작업 범위의 source와 설정 파일 중심으로 유지한다.
+- 실행한 검증 명령과 결과를 사용자에게 보고한다.
 - validation을 실행할 수 없으면 정확한 이유와 검증되지 않은 risk를 보고한다.
+- 검증 실패를 수정하지 못한 경우 실패 원인, 남은 위험, 후속 조치를 보고한다.

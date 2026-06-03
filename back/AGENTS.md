@@ -120,6 +120,7 @@ cd back
 
 ## 작업 추적
 구현 작업 보고서는 `.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
+같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
 
 - `User Request`: 작업에 직접 영향을 준 사용자 요청
 - `Agent Interpretation`: 요청을 작업 기준으로 해석한 내용
@@ -131,7 +132,8 @@ Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요
 1. 변경한 영역에 맞는 검증 명령을 실행한다.
 2. 변경 목록이 현재 작업 범위의 source와 설정 파일 중심인지 확인한다.
 3. 구현 작업은 `code-review` skill 기준으로 self-review한다.
-4. 무엇을 변경했고 어떤 검증을 실행했는지 보고한다.
-5. 사용자에게 보내는 최종 응답에 사용한 skill 목록을 보고한다.
-6. commit이 요청되면 `commit` skill과 `.agents/rules/git-workflow.md`를 따른다.
-7. PR이 요청되면 `pull-request` skill과 `.agents/templates/PR.md`를 따른다.
+4. 구현 작업이면 같은 작업 단위의 REPORT를 갱신한다.
+5. 무엇을 변경했고 어떤 검증을 실행했는지 보고한다.
+6. 사용자에게 보내는 최종 응답에 사용한 skill 목록을 보고한다.
+7. commit이 요청되면 `commit` skill과 `.agents/rules/git-workflow.md`를 따른다.
+8. PR이 요청되면 `pull-request` skill과 `.agents/templates/PR.md`를 따른다.
