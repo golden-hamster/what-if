@@ -63,7 +63,7 @@
 - resource path는 복수형을 사용한다.
 - request body에는 `@Valid @RequestBody`를 사용한다.
 - Controller는 request 값을 service에 전달하고 response DTO를 반환하는 orchestration에 머문다.
-- Controller response는 DTO로 반환한다.
+- Controller response body는 `.agents/rules/api-spec.md`의 공통 응답 규격을 따른다.
 
 좋은 예시:
 
@@ -76,13 +76,13 @@ public class UserController {
     private final UserService userService;
 
     @PostMapping
-    public ResponseEntity<UserResponse> createUser(
+    public ResponseEntity<ApiResponse<UserResponse>> createUser(
             @Valid @RequestBody UserCreateRequest request
     ) {
         UserResponse response = userService.createUser(request);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(response);
+                .body(ApiResponse.created(response));
     }
 }
 ```
