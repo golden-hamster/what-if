@@ -3,9 +3,9 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.goldenhamster.whatif.dto.auth.AuthResponse;
-import com.goldenhamster.whatif.dto.auth.LoginRequest;
-import com.goldenhamster.whatif.dto.auth.SignupRequest;
+import com.goldenhamster.whatif.dto.auth.request.LoginRequest;
+import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
+import com.goldenhamster.whatif.dto.auth.response.AuthResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.entity.UserRole;

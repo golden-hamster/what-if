@@ -1,4 +1,4 @@
-package com.goldenhamster.whatif.dto.auth;
+package com.goldenhamster.whatif.dto.auth.request;
 
 import jakarta.validation.constraints.NotBlank;
 
