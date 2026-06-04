@@ -264,3 +264,6 @@ back/.agents/reports/*
 
 # Personal planning artifacts
 /goals/
+
+# Local market data
+/data/
