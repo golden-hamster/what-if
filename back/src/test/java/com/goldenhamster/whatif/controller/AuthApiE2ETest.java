@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.goldenhamster.whatif.dto.auth.LoginRequest;
-import com.goldenhamster.whatif.dto.auth.SignupRequest;
+import com.goldenhamster.whatif.dto.auth.request.LoginRequest;
+import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;

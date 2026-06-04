@@ -55,4 +55,54 @@ public class Candle {
 
     @Column(nullable = false, precision = 30, scale = 8)
     private BigDecimal tradeAmount;
+
+    private Candle(
+            Asset asset,
+            String timeframe,
+            LocalDateTime openTime,
+            LocalDateTime closeTime,
+            BigDecimal openPrice,
+            BigDecimal highPrice,
+            BigDecimal lowPrice,
+            BigDecimal closePrice,
+            BigDecimal volume,
+            BigDecimal tradeAmount
+    ) {
+        this.asset = asset;
+        this.timeframe = timeframe;
+        this.openTime = openTime;
+        this.closeTime = closeTime;
+        this.openPrice = openPrice;
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
+        this.closePrice = closePrice;
+        this.volume = volume;
+        this.tradeAmount = tradeAmount;
+    }
+
+    public static Candle create(
+            Asset asset,
+            String timeframe,
+            LocalDateTime openTime,
+            LocalDateTime closeTime,
+            BigDecimal openPrice,
+            BigDecimal highPrice,
+            BigDecimal lowPrice,
+            BigDecimal closePrice,
+            BigDecimal volume,
+            BigDecimal tradeAmount
+    ) {
+        return new Candle(
+                asset,
+                timeframe,
+                openTime,
+                closeTime,
+                openPrice,
+                highPrice,
+                lowPrice,
+                closePrice,
+                volume,
+                tradeAmount
+        );
+    }
 }

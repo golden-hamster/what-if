@@ -1,9 +1,9 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
-import com.goldenhamster.whatif.dto.auth.AuthResponse;
-import com.goldenhamster.whatif.dto.auth.LoginRequest;
-import com.goldenhamster.whatif.dto.auth.SignupRequest;
+import com.goldenhamster.whatif.dto.auth.request.LoginRequest;
+import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
+import com.goldenhamster.whatif.dto.auth.response.AuthResponse;
 import com.goldenhamster.whatif.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

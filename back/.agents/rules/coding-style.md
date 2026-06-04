@@ -177,6 +177,7 @@ public class User {
 ```
 
 ## DTO / Validation
+- DTO는 `dto.<domain>` 아래에 두고, request/response DTO만 각각 `request`, `response` 하위 패키지로 분리한다.
 - request DTO 이름은 `*Request`, response DTO 이름은 `*Response` suffix를 사용한다.
 - request/response DTO는 Java `record`를 사용한다.
 - request DTO에는 필요한 Jakarta Validation을 둔다.

@@ -1,4 +1,4 @@
-package com.goldenhamster.whatif.dto.auth;
+package com.goldenhamster.whatif.dto.auth.response;
 
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.entity.UserRole;
