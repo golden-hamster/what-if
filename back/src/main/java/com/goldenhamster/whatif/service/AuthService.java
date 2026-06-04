@@ -1,12 +1,15 @@
 package com.goldenhamster.whatif.service;
 
+import com.goldenhamster.whatif.dto.auth.AuthResponse;
+import com.goldenhamster.whatif.dto.auth.LoginRequest;
 import com.goldenhamster.whatif.dto.auth.SignupRequest;
-import com.goldenhamster.whatif.dto.auth.SignupResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.DuplicateUsernameException;
+import com.goldenhamster.whatif.exception.InvalidLoginException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import com.goldenhamster.whatif.security.JwtTokenProvider;
 import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,16 +27,25 @@ public class AuthService {
     private final UserRepository userRepository;
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
 
     @Transactional
-    public SignupResponse signup(SignupRequest request) {
+    public AuthResponse signup(SignupRequest request) {
         validateUsernameNotDuplicated(request.username());
 
         String encodedPassword = passwordEncoder.encode(request.password());
         User user = saveUser(request, encodedPassword);
         accountRepository.save(Account.createInitial(user, INITIAL_BALANCE));
 
-        return SignupResponse.from(user);
+        return createAuthResponse(user);
+    }
+
+    public AuthResponse login(LoginRequest request) {
+        User user = userRepository.findByUsername(request.username())
+                .orElseThrow(InvalidLoginException::new);
+        validatePassword(request.password(), user.getPassword());
+
+        return createAuthResponse(user);
     }
 
     private void validateUsernameNotDuplicated(String username) {
@@ -48,5 +60,16 @@ public class AuthService {
         } catch (DataIntegrityViolationException exception) {
             throw new DuplicateUsernameException();
         }
+    }
+
+    private void validatePassword(String rawPassword, String encodedPassword) {
+        if (!passwordEncoder.matches(rawPassword, encodedPassword)) {
+            throw new InvalidLoginException();
+        }
+    }
+
+    private AuthResponse createAuthResponse(User user) {
+        String accessToken = jwtTokenProvider.createAccessToken(user);
+        return AuthResponse.of(user, accessToken);
     }
 }

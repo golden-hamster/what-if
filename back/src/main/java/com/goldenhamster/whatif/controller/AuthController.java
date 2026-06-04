@@ -1,8 +1,9 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.auth.AuthResponse;
+import com.goldenhamster.whatif.dto.auth.LoginRequest;
 import com.goldenhamster.whatif.dto.auth.SignupRequest;
-import com.goldenhamster.whatif.dto.auth.SignupResponse;
 import com.goldenhamster.whatif.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,12 +22,20 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/signup")
-    public ResponseEntity<ApiResponse<SignupResponse>> signup(
+    public ResponseEntity<ApiResponse<AuthResponse>> signup(
             @Valid @RequestBody SignupRequest request
     ) {
-        SignupResponse response = authService.signup(request);
+        AuthResponse response = authService.signup(request);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.created(response));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<AuthResponse>> login(
+            @Valid @RequestBody LoginRequest request
+    ) {
+        AuthResponse response = authService.login(request);
+        return ResponseEntity.ok(ApiResponse.ok(response));
     }
 }

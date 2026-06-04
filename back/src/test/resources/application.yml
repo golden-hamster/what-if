@@ -10,3 +10,7 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+jwt:
+  secret-key: d2hhdGlmLXRlc3Qtand0LXNlY3JldC1rZXktMzJieXRlcyEh
+  access-token-expiration-millis: 3600000
