@@ -47,7 +47,7 @@ public class SimulationService {
                 .orElseThrow(AssetNotFoundException::new);
 
         LocalDateTime startTime = selectRandomStartTime();
-        BigDecimal initialAsset = account.getAvailableBalance().add(account.getLockedBalance());
+        BigDecimal initialAsset = account.getAvailableBalance();
         Simulation simulation = simulationRepository.save(Simulation.create(user, asset, startTime, initialAsset));
 
         return SimulationCreateResponse.from(simulation);
