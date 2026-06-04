@@ -1,0 +1,114 @@
+package com.goldenhamster.whatif.controller;
+
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
+import com.goldenhamster.whatif.entity.Asset;
+import com.goldenhamster.whatif.entity.Candle;
+import com.goldenhamster.whatif.repository.AssetRepository;
+import com.goldenhamster.whatif.repository.CandleRepository;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Transactional
+@AutoConfigureMockMvc
+@SpringBootTest
+class SimulationApiE2ETest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private AssetRepository assetRepository;
+
+    @Autowired
+    private CandleRepository candleRepository;
+
+    @Test
+    void token이_없으면_simulation을_생성할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/simulations")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.message").value("CREATED"))
+                .andExpect(jsonPath("$.data.simulationId").isNumber())
+                .andExpect(jsonPath("$.data.assetSymbol").value("BTC"))
+                .andExpect(jsonPath("$.data.speed").value(1))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.initialAsset").isNumber())
+                .andExpect(jsonPath("$.data.startTime").doesNotExist())
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    private String signupAndExtractToken(String username, String password, String nickname) throws Exception {
+        SignupRequest request = new SignupRequest(username, password, nickname);
+        MvcResult result = mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+        return root.path("data").path("accessToken").asText();
+    }
+
+    private void saveCandle(Asset asset, LocalDateTime openTime) {
+        candleRepository.save(Candle.create(
+                asset,
+                "1m",
+                openTime,
+                openTime.plusSeconds(59),
+                price("100"),
+                price("101"),
+                price("99"),
+                price("100.5"),
+                price("10"),
+                price("1000")
+        ));
+    }
+
+    private BigDecimal price(String value) {
+        return new BigDecimal(value);
+    }
+
+    private String uniqueUsername() {
+        return "user_" + UUID.randomUUID().toString().replace("-", "");
+    }
+}
