@@ -1,12 +1,12 @@
 ---
-name: github-issue
-description: GitHub CLI로 GitHub issue를 읽고 백엔드 작업 계획을 작성한다. Codex가 issue 번호나 URL을 받아 issue를 가져오고, 요구사항을 요약하고, 관련 코드를 조사하고, .agents/templates/PLAN.md로 계획을 작성한 뒤 구현 전 사용자 승인을 기다려야 할 때 사용한다.
+name: issue-start
+description: 기존 GitHub issue를 읽고 백엔드 작업 시작 준비를 한다. Codex가 issue 번호나 URL을 받아 issue를 가져오고, 요구사항을 요약하고, 관련 코드를 조사하고, 작업 branch와 .agents/templates/PLAN.md 기반 계획을 준비한 뒤 구현 전 사용자 승인을 기다려야 할 때 사용한다.
 ---
 
-# GitHub Issue 작업 시작
+# Issue Start
 
 ## 목적
-GitHub issue를 검토된 구현 계획으로 바꾸고 사용자 승인을 기다린다.
+기존 GitHub issue를 검토된 구현 계획으로 바꾸고 사용자 승인을 기다린다.
 
 ## 사전 조건
 - GitHub CLI `gh`를 우선 사용한다.
@@ -26,20 +26,22 @@ GitHub issue를 검토된 구현 계획으로 바꾸고 사용자 승인을 기�
    - label, assignee, milestone, state
    - comment의 중요한 논의
    - 모호한 점, blocker, out-of-scope 항목
-6. `git status --short`로 현재 변경 상태를 확인한다.
-7. `.agents/plans/`와 `.agents/reports/` 아래의 작업 산출물만 변경되어 있으면 계속 진행할 수 있다.
-8. 그 외 modified, deleted, untracked file이 있으면 branch 생성 전에 변경 목록을 사용자에게 보고하고 승인, 분리, 보존 방식을 확인한다.
-9. issue 기반 작업 branch 이름을 정하고, tracked code를 수정하기 전에 작업 branch를 생성한다.
-10. 계획 전에 관련 코드와 테스트를 조사한다.
-11. `plan` skill과 `.agents/templates/PLAN.md`를 사용해 `.agents/plans/issue-<number>.md`를 작성한다.
-12. `plan-review` 관점을 적용해 사용자에게 보여줄 준비가 될 때까지 plan을 갱신한다.
-13. 최종 plan 요약을 보여주고, 구현 전 사용자 승인을 기다린다.
+6. 구현 범위, 성공 기준, 제외 범위, 도메인 규칙이 불명확하면 branch 생성이나 plan 작성 전에 사용자에게 1~3개 질문으로 확인한다.
+7. 질문이 필요한 경우 답변 전까지 issue 내용을 임의로 보완하지 않는다.
+8. `git status --short`로 현재 변경 상태를 확인한다.
+9. `.agents/plans/`와 `.agents/reports/` 아래의 작업 산출물만 변경되어 있으면 계속 진행할 수 있다.
+10. 그 외 modified, deleted, untracked file이 있으면 branch 생성 전에 변경 목록을 사용자에게 보고하고 승인, 분리, 보존 방식을 확인한다.
+11. issue 기반 작업 branch 이름을 정하고, tracked code를 수정하기 전에 작업 branch를 생성한다.
+12. 계획 전에 관련 코드와 테스트를 조사한다.
+13. `plan` skill과 `.agents/templates/PLAN.md`를 사용해 `.agents/plans/issue-<number>.md`를 작성한다.
+14. `plan-review` 관점을 적용해 사용자에게 보여줄 준비가 될 때까지 plan을 갱신한다.
+15. 최종 plan 요약을 보여주고, 구현 전 사용자 승인을 기다린다.
 
 ## Issue 해석 규칙
 - issue body를 primary source of truth로 다룬다.
 - 나중에 달린 comment는 요구사항 보완 또는 수정일 수 있다.
 - 추론한 요구사항보다 명시된 acceptance criteria를 우선한다.
-- 불명확한 요구사항은 plan에 ambiguity로 표시한다.
+- 불명확한 요구사항은 먼저 사용자에게 질문한다. 답변이 없어도 계획을 만들 수 있는 낮은 위험의 항목만 plan에 ambiguity로 표시한다.
 - issue에 민감 정보가 있으면 산출물에는 안전한 요약만 남긴다.
 
 ## Plan 요구사항

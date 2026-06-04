@@ -42,15 +42,16 @@ back/
 기본 작업 흐름은 다음을 따른다.
 
 1. 사용자의 요청을 작업 유형으로 분류하고 필요한 skill을 선택한다.
-2. GitHub issue 기반 작업이면 `github-issue` skill로 issue를 조회하고 요구사항을 정리한다.
-3. 기능 추가, 버그 수정, high-impact 변경, 사용자가 계획을 요청한 작업은 `plan` skill과 `.agents/templates/PLAN.md`를 사용해 계획을 작성한다.
-4. high-impact 변경이거나 계획 검토 요청이 있으면 `plan-review` skill로 보완한다.
-5. plan이 필요한 작업은 최종 plan 요약과 plan path를 사용자에게 보여주고 승인을 기다린다.
-6. 사용자가 plan을 확인하고 구현을 승인하면 `AGENTS.md`와 관련 rule을 따라 구현한다.
-7. 테스트 작성 또는 재구성이 필요하면 `testing` skill을 적용한다.
-8. 구현과 검증 후 `code-review` skill로 변경 diff를 self-review한다.
-9. 구현 작업은 `.agents/templates/REPORT.md`를 사용해 `.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
-10. commit 또는 PR 요청이 있으면 `commit` skill, `pull-request` skill, `.agents/rules/git-workflow.md`, `.agents/templates/PR.md`를 따른다.
+2. 새 GitHub issue를 작성하거나 생성하는 작업이면 `issue-create` skill을 사용한다.
+3. 기존 GitHub issue 기반 작업이면 `issue-start` skill로 issue를 조회하고 요구사항을 정리한다.
+4. 기능 추가, 버그 수정, high-impact 변경, 사용자가 계획을 요청한 작업은 `plan` skill과 `.agents/templates/PLAN.md`를 사용해 계획을 작성한다.
+5. high-impact 변경이거나 계획 검토 요청이 있으면 `plan-review` skill로 보완한다.
+6. plan이 필요한 작업은 최종 plan 요약과 plan path를 사용자에게 보여주고 승인을 기다린다.
+7. 사용자가 plan을 확인하고 구현을 승인하면 `AGENTS.md`와 관련 rule을 따라 구현한다.
+8. 테스트 작성 또는 재구성이 필요하면 `testing` skill을 적용한다.
+9. 구현과 검증 후 `code-review` skill로 변경 diff를 self-review한다.
+10. 구현 작업은 `.agents/templates/REPORT.md`를 사용해 `.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
+11. commit 또는 PR 요청이 있으면 `commit` skill, `pull-request` skill, `.agents/rules/git-workflow.md`, `.agents/templates/PR.md`를 따른다.
 
 작업 완료 후 사용자에게 보내는 최종 응답에는 이번 작업에서 사용한 skill 이름을 포함한다.
 
