@@ -20,12 +20,13 @@
 - 별도 error wrapper나 body 안의 `HttpStatus` 객체 노출은 API 규격 변경으로 보고 사전 승인 후 적용한다.
 
 ## API 변경 시 기록
-API를 추가하거나 변경할 때는 계획 또는 PR 본문에 다음을 남긴다.
+API를 추가하거나 변경할 때는 계획과 REPORT에 다음을 남긴다. PR 본문은 PR template 범위 안에서 필요한 요약만 남긴다.
 
 - HTTP method와 path
 - 인증 요구사항
 - request parameter와 body
 - response body와 status code
+- error response
 - 기존 클라이언트 영향
 
 ## 검토 체크
