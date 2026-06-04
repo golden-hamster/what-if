@@ -1,0 +1,32 @@
+package com.goldenhamster.whatif.exception;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+class ExceptionHierarchyTest {
+
+    @Test
+    void 중복_username_예외는_conflict_예외로_처리된다() {
+        assertThat(new DuplicateUsernameException())
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void 로그인_실패_예외는_unauthorized_예외로_처리된다() {
+        assertThat(new InvalidLoginException())
+                .isInstanceOf(UnauthorizedException.class);
+    }
+
+    @Test
+    void 대표_예외는_기본_메시지를_가진다() {
+        assertThat(new BadRequestException()).hasMessage("잘못된 요청입니다.");
+        assertThat(new UnauthorizedException()).hasMessage("인증이 필요합니다.");
+        assertThat(new ForbiddenException()).hasMessage("접근 권한이 없습니다.");
+        assertThat(new NotFoundException()).hasMessage("리소스를 찾을 수 없습니다.");
+        assertThat(new ConflictException()).hasMessage("리소스 상태가 충돌했습니다.");
+    }
+}

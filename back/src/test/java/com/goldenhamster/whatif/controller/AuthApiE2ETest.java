@@ -5,7 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.goldenhamster.whatif.dto.auth.LoginRequest;
 import com.goldenhamster.whatif.dto.auth.SignupRequest;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -14,8 +16,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @AutoConfigureMockMvc
@@ -29,7 +33,7 @@ class AuthApiE2ETest {
     private ObjectMapper objectMapper;
 
     @Test
-    void 회원가입_API는_인증_없이_호출할_수_있다() throws Exception {
+    void 회원가입_API는_인증_없이_호출할_수_있고_access_token을_응답한다() throws Exception {
         String username = uniqueUsername();
         SignupRequest request = new SignupRequest(username, "password123!", "이삭");
 
@@ -41,7 +45,9 @@ class AuthApiE2ETest {
                 .andExpect(jsonPath("$.message").value("CREATED"))
                 .andExpect(jsonPath("$.data.userId").isNumber())
                 .andExpect(jsonPath("$.data.username").value(username))
-                .andExpect(jsonPath("$.data.nickname").value("이삭"));
+                .andExpect(jsonPath("$.data.nickname").value("이삭"))
+                .andExpect(jsonPath("$.data.role").value("ROLE_USER"))
+                .andExpect(jsonPath("$.data.accessToken").isString());
     }
 
     @Test
@@ -73,6 +79,94 @@ class AuthApiE2ETest {
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("요청 값이 올바르지 않습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 로그인_API는_인증_없이_호출할_수_있고_access_token을_응답한다() throws Exception {
+        String username = uniqueUsername();
+        signup(username, "password123!", "이삭");
+        LoginRequest request = new LoginRequest(username, "password123!");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.userId").isNumber())
+                .andExpect(jsonPath("$.data.username").value(username))
+                .andExpect(jsonPath("$.data.nickname").value("이삭"))
+                .andExpect(jsonPath("$.data.role").value("ROLE_USER"))
+                .andExpect(jsonPath("$.data.accessToken").isString());
+    }
+
+    @Test
+    void 로그인_정보가_올바르지_않으면_401을_응답한다() throws Exception {
+        String username = uniqueUsername();
+        signup(username, "password123!", "이삭");
+        LoginRequest request = new LoginRequest(username, "wrong-password");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("username 또는 password가 올바르지 않습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 인증이_필요한_API는_token이_없으면_401을_응답한다() throws Exception {
+        mockMvc.perform(post("/api/protected-test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 인증이_필요한_API는_유효한_token이면_security를_통과한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(post("/api/protected-test")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 잘못된_token이면_401을_응답한다() throws Exception {
+        mockMvc.perform(post("/api/protected-test")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("유효하지 않은 인증 토큰입니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    private void signup(String username, String password, String nickname) throws Exception {
+        SignupRequest request = new SignupRequest(username, password, nickname);
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+    }
+
+    private String signupAndExtractToken(String username, String password, String nickname) throws Exception {
+        SignupRequest request = new SignupRequest(username, password, nickname);
+        MvcResult result = mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+        return root.path("data").path("accessToken").asText();
     }
 
     private String uniqueUsername() {

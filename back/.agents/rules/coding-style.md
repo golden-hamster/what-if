@@ -92,7 +92,6 @@ public class UserController {
 - write 동작을 수행하는 method에는 method-level `@Transactional`을 붙인다.
 - ownership, permission, existence check는 service layer에서 수행한다.
 - DTO 변환은 `Response.from(entity)` 또는 `Response.of(...)` 패턴을 우선 사용한다.
-- raw `RuntimeException`을 새로 던지기보다 의미 있는 공통/도메인 exception을 사용한다.
 
 좋은 예시:
 
@@ -213,10 +212,10 @@ public record UserResponse(
 - 상세 비즈니스 규칙은 API 문서 주석보다 도메인 문서나 rule 문서에 남긴다.
 
 ## Exception Handling
-- 공통 예외 구조가 생기면 domain exception은 공통 base exception 계층 아래에 둔다.
+- 대표 예외는 `BadRequestException`, `UnauthorizedException`, `ForbiddenException`, `NotFoundException`, `ConflictException` 계층을 우선 사용한다.
+- 도메인 예외는 HTTP status 의미에 맞는 대표 예외를 상속한다.
+- `RuntimeException`이나 catch-all `Exception` 기반 흐름을 새로 만들지 않는다.
 - 예외 응답 매핑은 공통 exception handler에서 관리한다.
-- Service layer는 의미 있는 공통/도메인 exception을 사용한다.
-- not found, forbidden, unauthorized, conflict 같은 실패는 의미가 드러나는 exception type으로 표현한다.
 - validation 실패는 DTO validation과 exception handler 흐름으로 처리한다.
 - 예외를 추가하면 API error response shape와 테스트 필요 여부를 함께 확인한다.
 
