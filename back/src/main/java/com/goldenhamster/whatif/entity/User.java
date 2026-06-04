@@ -2,6 +2,8 @@ package com.goldenhamster.whatif.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -30,15 +32,24 @@ public class User extends BaseEntity {
     @Column(nullable = false, length = 50)
     private String nickname;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role;
+
     private LocalDateTime deletedAt;
 
-    private User(String username, String password, String nickname) {
+    private User(String username, String password, String nickname, UserRole role) {
         this.username = username;
         this.password = password;
         this.nickname = nickname;
+        this.role = role;
     }
 
     public static User create(String username, String password, String nickname) {
-        return new User(username, password, nickname);
+        return new User(username, password, nickname, UserRole.ROLE_USER);
+    }
+
+    public static User admin(String username, String password, String nickname) {
+        return new User(username, password, nickname, UserRole.ROLE_ADMIN);
     }
 }
