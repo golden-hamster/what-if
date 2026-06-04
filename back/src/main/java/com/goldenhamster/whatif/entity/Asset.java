@@ -34,4 +34,14 @@ public class Asset extends BaseEntity {
     private AssetStatus status;
 
     private LocalDateTime deletedAt;
+
+    private Asset(String symbol, String name, AssetStatus status) {
+        this.symbol = symbol;
+        this.name = name;
+        this.status = status;
+    }
+
+    public static Asset create(String symbol, String name) {
+        return new Asset(symbol, name, AssetStatus.ACTIVE);
+    }
 }
