@@ -41,8 +41,8 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 - 참고: 남은 위험, 후속 작업, 리뷰 포인트
 
 ## Issue 연결
-- PR이 issue를 완료하면 body에 `Closes #<issue-number>`를 남긴다.
-- 관련만 있고 자동 종료하면 안 되는 경우 `Refs #<issue-number>`를 사용한다.
+- PR이 issue를 완료하면 body의 마지막 섹션인 `참고`에 `Closes #<issue-number>`를 남긴다.
+- 관련만 있고 자동 종료하면 안 되는 경우 `참고`에 `Refs #<issue-number>`를 사용한다.
 
 ## Draft / Ready 기준
 - 검증이 끝났고 사용자가 ready PR을 요청하면 ready PR로 만든다.
