@@ -62,6 +62,31 @@ class CandleQueryServiceIntegrationTest {
         assertThat(timeRange.endTime()).isEqualTo(start.plusMinutes(1));
     }
 
+    @Test
+    void current_time_이하의_최근_candle을_오름차순으로_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
+                price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
+                price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(3), start.plusMinutes(3).plusSeconds(59),
+                price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
+
+        List<Candle> candles = candleQueryService.getRecentCandlesUntil(
+                "BTC",
+                "1m",
+                start.plusMinutes(2),
+                3
+        );
+
+        assertThat(candles).hasSize(3);
+        assertThat(candles).extracting(Candle::getOpenTime)
+                .containsExactly(start, start.plusMinutes(1), start.plusMinutes(2));
+    }
+
     private BigDecimal price(String value) {
         return new BigDecimal(value);
     }

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.data.domain.PageRequest;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @DataJpaTest
@@ -99,6 +100,34 @@ class CandleRepositoryTest {
                 .get()
                 .extracting(Candle::getOpenTime)
                 .isEqualTo(start.plusMinutes(10));
+    }
+
+    @Test
+    void current_time_이하의_최근_candle을_내림차순으로_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
+                price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
+                price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(3), start.plusMinutes(3).plusSeconds(59),
+                price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(4), start.plusMinutes(4).plusSeconds(59),
+                price("104"), price("105"), price("103"), price("104.5"), price("10"), price("1040")));
+
+        List<Candle> candles = candleRepository
+                .findByAssetSymbolAndTimeframeAndOpenTimeLessThanEqualOrderByOpenTimeDesc(
+                        "BTC",
+                        "1m",
+                        start.plusMinutes(3),
+                        PageRequest.of(0, 3)
+                );
+
+        assertThat(candles).hasSize(3);
+        assertThat(candles).extracting(Candle::getOpenTime)
+                .containsExactly(start.plusMinutes(3), start.plusMinutes(2), start.plusMinutes(1));
     }
 
     private BigDecimal price(String value) {
