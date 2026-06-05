@@ -31,6 +31,14 @@ class ExceptionHierarchyTest {
                 .isInstanceOf(NotFoundException.class);
         assertThat(new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다."))
                 .isInstanceOf(NotFoundException.class);
+        assertThat(new SimulationNotFoundException())
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void simulation_중복_생성_예외는_conflict_예외로_처리된다() {
+        assertThat(new SimulationAlreadyExistsException())
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test

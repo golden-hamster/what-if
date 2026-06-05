@@ -1,6 +1,6 @@
 package com.goldenhamster.whatif.service;
 
-import com.goldenhamster.whatif.dto.simulation.response.SimulationCreateResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
@@ -9,6 +9,8 @@ import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
+import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.UserNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
@@ -20,6 +22,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,9 +41,19 @@ public class SimulationService {
     private final SimulationRepository simulationRepository;
 
     @Transactional
-    public SimulationCreateResponse createSimulation(Long userId) {
+    public SimulationResponse getMySimulation(Long userId) {
+        Simulation simulation = simulationRepository.findByUserId(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+
+        return SimulationResponse.from(simulation);
+    }
+
+    @Transactional
+    public SimulationResponse createSimulation(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(UserNotFoundException::new);
+        validateSimulationNotExists(userId);
+
         Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(AccountNotFoundException::new);
         Asset asset = assetRepository.findBySymbol(DEFAULT_ASSET_SYMBOL)
@@ -48,9 +61,23 @@ public class SimulationService {
 
         LocalDateTime startTime = selectRandomStartTime();
         BigDecimal initialAsset = account.getAvailableBalance();
-        Simulation simulation = simulationRepository.save(Simulation.create(user, asset, startTime, initialAsset));
+        Simulation simulation = saveSimulation(user, asset, startTime, initialAsset);
 
-        return SimulationCreateResponse.from(simulation);
+        return SimulationResponse.from(simulation);
+    }
+
+    private void validateSimulationNotExists(Long userId) {
+        if (simulationRepository.existsByUserId(userId)) {
+            throw new SimulationAlreadyExistsException();
+        }
+    }
+
+    private Simulation saveSimulation(User user, Asset asset, LocalDateTime startTime, BigDecimal initialAsset) {
+        try {
+            return simulationRepository.saveAndFlush(Simulation.create(user, asset, startTime, initialAsset));
+        } catch (DataIntegrityViolationException exception) {
+            throw new SimulationAlreadyExistsException();
+        }
     }
 
     private LocalDateTime selectRandomStartTime() {
