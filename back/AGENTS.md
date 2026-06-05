@@ -122,6 +122,7 @@ cd back
 ## 작업 추적
 구현 작업 보고서는 `.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
 같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
+API를 추가, 변경, 삭제하는 작업은 REPORT에 최종 API 규격을 함께 남긴다.
 
 - `User Request`: 작업에 직접 영향을 준 사용자 요청
 - `Agent Interpretation`: 요청을 작업 기준으로 해석한 내용

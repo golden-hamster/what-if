@@ -40,8 +40,8 @@ public class Simulation extends BaseEntity {
 
     private LocalDateTime endTime;
 
-    @Column(nullable = false)
-    private LocalDateTime currentTickTime;
+    @Column(name = "`current_time`", nullable = false)
+    private LocalDateTime currentTime;
 
     @Column(nullable = false)
     private int speed;
@@ -62,4 +62,34 @@ public class Simulation extends BaseEntity {
     private LocalDateTime closedAt;
 
     private LocalDateTime deletedAt;
+
+    private Simulation(
+            User user,
+            Asset asset,
+            LocalDateTime startTime,
+            LocalDateTime currentTime,
+            int speed,
+            SimulationStatus status,
+            BigDecimal initialAsset
+    ) {
+        this.user = user;
+        this.asset = asset;
+        this.startTime = startTime;
+        this.currentTime = currentTime;
+        this.speed = speed;
+        this.status = status;
+        this.initialAsset = initialAsset;
+    }
+
+    public static Simulation create(User user, Asset asset, LocalDateTime startTime, BigDecimal initialAsset) {
+        return new Simulation(
+                user,
+                asset,
+                startTime,
+                startTime,
+                1,
+                SimulationStatus.ACTIVE,
+                initialAsset
+        );
+    }
 }

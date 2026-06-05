@@ -82,6 +82,25 @@ class CandleRepositoryTest {
                 .isEqualTo(start.plusMinutes(1));
     }
 
+    @Test
+    void 후보_시각_이후의_첫_candle을_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(10), start.plusMinutes(10).plusSeconds(59),
+                price("110"), price("111"), price("109"), price("110.5"), price("10"), price("1100")));
+
+        assertThat(candleRepository.findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
+                "BTC",
+                "1m",
+                start.plusMinutes(5)
+        ))
+                .get()
+                .extracting(Candle::getOpenTime)
+                .isEqualTo(start.plusMinutes(10));
+    }
+
     private BigDecimal price(String value) {
         return new BigDecimal(value);
     }

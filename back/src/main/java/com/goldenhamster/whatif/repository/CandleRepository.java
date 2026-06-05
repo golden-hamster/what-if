@@ -24,6 +24,12 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
 
     Optional<Candle> findFirstByAssetSymbolAndTimeframeOrderByOpenTimeDesc(String assetSymbol, String timeframe);
 
+    Optional<Candle> findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime openTime
+    );
+
     @Query("""
             select c.openTime
             from Candle c

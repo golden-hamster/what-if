@@ -22,6 +22,18 @@ class ExceptionHierarchyTest {
     }
 
     @Test
+    void simulation_생성에_필요한_리소스_예외는_not_found_예외로_처리된다() {
+        assertThat(new UserNotFoundException())
+                .isInstanceOf(NotFoundException.class);
+        assertThat(new AccountNotFoundException())
+                .isInstanceOf(NotFoundException.class);
+        assertThat(new AssetNotFoundException())
+                .isInstanceOf(NotFoundException.class);
+        assertThat(new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다."))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
     void 대표_예외는_기본_메시지를_가진다() {
         assertThat(new BadRequestException()).hasMessage("잘못된 요청입니다.");
         assertThat(new UnauthorizedException()).hasMessage("인증이 필요합니다.");
