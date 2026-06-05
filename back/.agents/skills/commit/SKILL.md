@@ -36,6 +36,7 @@ staging 전에 다음 질문에 하나라도 해당하면 commit을 나눈다.
 - test infrastructure 변경과 실제 test case 대량 추가가 함께 있는가?
 - formatting, rename, refactor가 behavior change 또는 test addition과 함께 있는가?
 - CI/CD, 배포, 의존성, 설정 변경이 feature/test/docs 변경과 함께 있는가?
+- DB schema migration이 애플리케이션 feature, service logic, API 변경과 함께 있는가?
 - 삭제 파일이 있고 그 삭제가 현재 logical unit 설명만으로 충분히 설명되지 않는가?
 
 권장 분리 예:
@@ -45,6 +46,8 @@ docs: 테스트 작업 기준 정리
 test: 도메인과 repository 테스트 추가
 test: service 통합 테스트 추가
 test: API E2E 테스트 추가
+feat(db): simulation 사용자 unique 제약 추가 (#123)
+feat(simulation): 내 시뮬레이션 조회 API 추가 (#123)
 ```
 
 함께 둘 수 있는 예:
@@ -86,6 +89,7 @@ feat(auth): 로그인 요청 필드 검증 추가 (#123)
 - summary만으로 의도가 충분하면 제목만 사용한다.
 - diff만으로 변경 이유가 드러나지 않거나, 여러 파일이 하나의 의사결정으로 묶이면 body를 작성한다.
 - API 규격, DB schema, 인증/권한, 인프라, 의존성, 마이그레이션, 롤백 영향이 있으면 body에 이유와 영향 범위를 적는다.
+- DB schema 변경 commit에는 migration 목적, 기존 데이터 영향, 애플리케이션 commit과의 관계를 짧게 적는다.
 
 ## 보고
 commit hash, commit message, 포함한 변경 범위, 실행한 검증을 짧게 보고한다.

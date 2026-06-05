@@ -57,8 +57,10 @@
 - 서로 다른 test layer의 대량 변경
 - formatting, rename, refactor와 behavior change
 - CI/CD, 배포, 의존성, 설정 변경과 feature/test/docs 변경
+- DB schema migration과 애플리케이션 feature, service logic, API 변경
 
 bug fix의 regression test처럼 같은 behavior를 증명하는 test와 production fix는 한 commit에 둘 수 있다.
+DB schema 변경은 별도 commit으로 먼저 분리한다. 기능 구현에 필요한 migration이라면 `feat(db): ... (#issue)` 형식을 우선 사용하고, DB 제약 자체를 검증하는 repository 또는 migration test는 같은 DB commit에 포함할 수 있다.
 
 ## PR 본문 기준
 PR 본문에는 일반 변경 이유와 트레이드오프를 남긴다. 오래 유지되어야 하는 구조, 도메인, 제품 판단은 별도 문서가 있을 때 해당 문서로 옮긴다.
