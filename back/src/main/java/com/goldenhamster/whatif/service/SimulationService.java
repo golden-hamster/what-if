@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
@@ -8,6 +9,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
+import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
@@ -20,6 +22,7 @@ import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,12 +36,15 @@ public class SimulationService {
 
     private static final String DEFAULT_ASSET_SYMBOL = "BTC";
     private static final String BASE_TIMEFRAME = "1m";
+    private static final int MIN_CANDLE_LIMIT = 1;
+    private static final int MAX_CANDLE_LIMIT = 500;
 
     private final UserRepository userRepository;
     private final AccountRepository accountRepository;
     private final AssetRepository assetRepository;
     private final CandleRepository candleRepository;
     private final SimulationRepository simulationRepository;
+    private final CandleQueryService candleQueryService;
 
     @Transactional
     public SimulationResponse getMySimulation(Long userId) {
@@ -46,6 +52,24 @@ public class SimulationService {
                 .orElseThrow(SimulationNotFoundException::new);
 
         return SimulationResponse.from(simulation);
+    }
+
+    public SimulationCandlesResponse getMySimulationCandles(Long userId, String timeframe, int limit) {
+        validateCandleRequest(timeframe, limit);
+
+        Simulation simulation = simulationRepository.findByUserId(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+        List<Candle> candles = candleQueryService.getRecentCandlesUntil(
+                simulation.getAsset().getSymbol(),
+                timeframe,
+                simulation.getCurrentTime(),
+                limit
+        );
+        if (candles.isEmpty()) {
+            throw new CandleDataNotFoundException("시뮬레이션 캔들 데이터가 없습니다.");
+        }
+
+        return SimulationCandlesResponse.of(timeframe, candles);
     }
 
     @Transactional
@@ -69,6 +93,15 @@ public class SimulationService {
     private void validateSimulationNotExists(Long userId) {
         if (simulationRepository.existsByUserId(userId)) {
             throw new SimulationAlreadyExistsException();
+        }
+    }
+
+    private void validateCandleRequest(String timeframe, int limit) {
+        if (!BASE_TIMEFRAME.equals(timeframe)) {
+            throw new BadRequestException("지원하지 않는 timeframe입니다.");
+        }
+        if (limit < MIN_CANDLE_LIMIT || limit > MAX_CANDLE_LIMIT) {
+            throw new BadRequestException("limit은 1 이상 500 이하로 요청해야 합니다.");
         }
     }
 

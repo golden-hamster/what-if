@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,6 +29,13 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             String assetSymbol,
             String timeframe,
             LocalDateTime openTime
+    );
+
+    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeLessThanEqualOrderByOpenTimeDesc(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime openTime,
+            Pageable pageable
     );
 
     @Query("""

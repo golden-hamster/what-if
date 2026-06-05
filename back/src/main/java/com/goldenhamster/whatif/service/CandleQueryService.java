@@ -4,9 +4,12 @@ import com.goldenhamster.whatif.dto.candle.CandleTimeRange;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +27,24 @@ public class CandleQueryService {
                 from,
                 to
         );
+    }
+
+    public List<Candle> getRecentCandlesUntil(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime currentTime,
+            int limit
+    ) {
+        List<Candle> candles = candleRepository
+                .findByAssetSymbolAndTimeframeAndOpenTimeLessThanEqualOrderByOpenTimeDesc(
+                        assetSymbol,
+                        timeframe,
+                        currentTime,
+                        PageRequest.of(0, limit)
+                );
+        List<Candle> sortedCandles = new ArrayList<>(candles);
+        Collections.reverse(sortedCandles);
+        return sortedCandles;
     }
 
     public Optional<CandleTimeRange> getTimeRange(String assetSymbol, String timeframe) {

@@ -3,6 +3,7 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
@@ -11,6 +12,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
+import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
@@ -117,6 +119,59 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
+    void 내_simulation의_current_time_이하_최근_candle을_조회한다() {
+        User user = createUserWithAccount("user7");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100");
+        saveCandle(asset, start.plusMinutes(1), "101");
+        saveCandle(asset, start.plusMinutes(2), "102");
+        saveCandle(asset, start.plusMinutes(3), "103");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(2),
+                new BigDecimal("100000.00000000")
+        ));
+
+        SimulationCandlesResponse response = simulationService.getMySimulationCandles(user.getId(), "1m", 3);
+
+        assertThat(response.timeframe()).isEqualTo("1m");
+        assertThat(response.candles()).hasSize(3);
+        assertThat(response.candles()).extracting("sequence")
+                .containsExactly(1, 2, 3);
+        assertThat(response.candles()).extracting("openPrice")
+                .containsExactly(price("100"), price("101"), price("102"));
+    }
+
+    @Test
+    void 지원하지_않는_timeframe이면_candle_조회에_실패한다() {
+        User user = createUserWithAccount("user8");
+
+        assertThatThrownBy(() -> simulationService.getMySimulationCandles(user.getId(), "5m", 100))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("지원하지 않는 timeframe입니다.");
+    }
+
+    @Test
+    void limit이_1보다_작으면_candle_조회에_실패한다() {
+        User user = createUserWithAccount("user9");
+
+        assertThatThrownBy(() -> simulationService.getMySimulationCandles(user.getId(), "1m", 0))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("limit은 1 이상 500 이하로 요청해야 합니다.");
+    }
+
+    @Test
+    void limit이_최대값보다_크면_candle_조회에_실패한다() {
+        User user = createUserWithAccount("user10");
+
+        assertThatThrownBy(() -> simulationService.getMySimulationCandles(user.getId(), "1m", 501))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("limit은 1 이상 500 이하로 요청해야 합니다.");
+    }
+
+    @Test
     void BTC_asset이_없으면_simulation을_생성하지_않는다() {
         User user = createUserWithAccount("user2");
 
@@ -142,12 +197,16 @@ class SimulationServiceIntegrationTest {
     }
 
     private void saveCandle(Asset asset, LocalDateTime openTime) {
+        saveCandle(asset, openTime, "100");
+    }
+
+    private void saveCandle(Asset asset, LocalDateTime openTime, String openPrice) {
         candleRepository.save(Candle.create(
                 asset,
                 "1m",
                 openTime,
                 openTime.plusSeconds(59),
-                price("100"),
+                price(openPrice),
                 price("101"),
                 price("99"),
                 price("100.5"),

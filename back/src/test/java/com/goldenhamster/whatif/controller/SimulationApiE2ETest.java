@@ -67,6 +67,16 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void token이_없으면_simulation_candle을_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/simulations/me/candles")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -102,6 +112,19 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void simulation이_없으면_simulation_candle_조회는_404를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(get("/api/simulations/me/candles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션이 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 내_simulation을_조회하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -126,6 +149,64 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.initialAsset").isNumber())
                 .andExpect(jsonPath("$.data.startTime").doesNotExist())
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
+    void 내_simulation_candle을_조회하고_실제_과거_시각은_응답하지_않는다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/simulations/me/candles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.timeframe").value("1m"))
+                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candles[0].openPrice").isNumber())
+                .andExpect(jsonPath("$.data.candles[0].highPrice").isNumber())
+                .andExpect(jsonPath("$.data.candles[0].lowPrice").isNumber())
+                .andExpect(jsonPath("$.data.candles[0].closePrice").isNumber())
+                .andExpect(jsonPath("$.data.candles[0].volume").isNumber())
+                .andExpect(jsonPath("$.data.startTime").doesNotExist())
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist())
+                .andExpect(jsonPath("$.data.candles[0].openTime").doesNotExist())
+                .andExpect(jsonPath("$.data.candles[0].closeTime").doesNotExist());
+    }
+
+    @Test
+    void 지원하지_않는_timeframe이면_simulation_candle_조회는_400을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(get("/api/simulations/me/candles")
+                        .queryParam("timeframe", "5m")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 timeframe입니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void limit이_1보다_작으면_simulation_candle_조회는_400을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(get("/api/simulations/me/candles")
+                        .queryParam("limit", "0")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("limit은 1 이상 500 이하로 요청해야 합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
     @Test
