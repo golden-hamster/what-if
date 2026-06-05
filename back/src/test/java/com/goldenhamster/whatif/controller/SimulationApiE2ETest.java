@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.controller;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,6 +57,16 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void token이_없으면_내_simulation을_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/simulations/me")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -75,6 +86,67 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.initialAsset").isNumber())
                 .andExpect(jsonPath("$.data.startTime").doesNotExist())
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
+    void simulation이_없으면_내_simulation_조회는_404를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(get("/api/simulations/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션이 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 내_simulation을_조회하고_실제_과거_시각은_응답하지_않는다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/simulations/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulationId").isNumber())
+                .andExpect(jsonPath("$.data.assetSymbol").value("BTC"))
+                .andExpect(jsonPath("$.data.speed").value(1))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.initialAsset").isNumber())
+                .andExpect(jsonPath("$.data.startTime").doesNotExist())
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
+    void 이미_simulation이_있으면_다시_생성할_수_없다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("이미 생성된 시뮬레이션이 있습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
     private String signupAndExtractToken(String username, String password, String nickname) throws Exception {

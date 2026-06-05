@@ -4,7 +4,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import java.math.BigDecimal;
 
-public record SimulationCreateResponse(
+public record SimulationResponse(
         Long simulationId,
         String assetSymbol,
         int speed,
@@ -12,8 +12,8 @@ public record SimulationCreateResponse(
         BigDecimal initialAsset
 ) {
 
-    public static SimulationCreateResponse from(Simulation simulation) {
-        return new SimulationCreateResponse(
+    public static SimulationResponse from(Simulation simulation) {
+        return new SimulationResponse(
                 simulation.getId(),
                 simulation.getAsset().getSymbol(),
                 simulation.getSpeed(),

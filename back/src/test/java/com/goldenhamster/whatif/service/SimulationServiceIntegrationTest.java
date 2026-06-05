@@ -3,7 +3,7 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.goldenhamster.whatif.dto.simulation.response.SimulationCreateResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
@@ -12,6 +12,8 @@ import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
+import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -57,7 +59,7 @@ class SimulationServiceIntegrationTest {
         saveCandle(asset, start);
         saveCandle(asset, start.plusMinutes(10));
 
-        SimulationCreateResponse response = simulationService.createSimulation(user.getId());
+        SimulationResponse response = simulationService.createSimulation(user.getId());
 
         Simulation simulation = simulationRepository.findById(response.simulationId()).orElseThrow();
         assertThat(simulation.getUser().getId()).isEqualTo(user.getId());
@@ -71,6 +73,47 @@ class SimulationServiceIntegrationTest {
         assertThat(response.speed()).isEqualTo(1);
         assertThat(response.status()).isEqualTo(SimulationStatus.ACTIVE);
         assertThat(response.initialAsset()).isEqualByComparingTo("100000.00000000");
+    }
+
+    @Test
+    void 내_simulation을_조회한다() {
+        User user = createUserWithAccount("user4");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+
+        SimulationResponse created = simulationService.createSimulation(user.getId());
+
+        SimulationResponse response = simulationService.getMySimulation(user.getId());
+
+        assertThat(response.simulationId()).isEqualTo(created.simulationId());
+        assertThat(response.assetSymbol()).isEqualTo("BTC");
+        assertThat(response.speed()).isEqualTo(1);
+        assertThat(response.status()).isEqualTo(SimulationStatus.ACTIVE);
+        assertThat(response.initialAsset()).isEqualByComparingTo("100000.00000000");
+    }
+
+    @Test
+    void 내_simulation이_없으면_조회에_실패한다() {
+        User user = createUserWithAccount("user5");
+
+        assertThatThrownBy(() -> simulationService.getMySimulation(user.getId()))
+                .isInstanceOf(SimulationNotFoundException.class)
+                .hasMessage("진행 중인 시뮬레이션이 없습니다.");
+    }
+
+    @Test
+    void 같은_사용자는_simulation을_두_번_생성할_수_없다() {
+        User user = createUserWithAccount("user6");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+
+        simulationService.createSimulation(user.getId());
+
+        assertThatThrownBy(() -> simulationService.createSimulation(user.getId()))
+                .isInstanceOf(SimulationAlreadyExistsException.class)
+                .hasMessage("이미 생성된 시뮬레이션이 있습니다.");
     }
 
     @Test
