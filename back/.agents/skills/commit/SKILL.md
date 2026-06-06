@@ -9,9 +9,9 @@ description: 구현 후 변경사항을 확인하고 Git commit을 만든다. Co
 의도한 변경만 하나의 논리적 단위로 staging하고, 저장소 규칙에 맞는 한글 commit message로 commit을 만든다.
 
 ## 절차
-1. `.agents/rules/git-workflow.md`를 읽는다.
-2. `git status --short`로 변경 파일을 확인한다.
-3. 저장소의 git repository 상태를 확인하고 commit 가능 여부를 보고한다.
+1. `git status --short`로 변경 파일을 확인한다.
+2. 저장소의 git repository 상태를 확인하고 commit 가능 여부를 보고한다.
+3. 사용자나 다른 도구가 만든 변경을 보존한다.
 4. generated output, unrelated 변경, 로컬 agent 산출물이 제외되었는지 확인한다.
 5. 변경 파일을 logical unit 후보로 나눈다.
 6. 여러 logical unit이 있으면 사용자가 "한 커밋으로"라고 명시하지 않은 한 여러 commit으로 나눈다.
@@ -34,6 +34,7 @@ staging 전에 다음 질문에 하나라도 해당하면 commit을 나눈다.
 - agent 문서, skill, rule 변경과 애플리케이션 코드 또는 테스트 코드가 함께 있는가?
 - production code 변경과 단순 coverage 보강 test가 함께 있는가?
 - test infrastructure 변경과 실제 test case 대량 추가가 함께 있는가?
+- 서로 다른 test layer의 대량 변경이 함께 있는가?
 - formatting, rename, refactor가 behavior change 또는 test addition과 함께 있는가?
 - CI/CD, 배포, 의존성, 설정 변경이 feature/test/docs 변경과 함께 있는가?
 - DB schema migration이 애플리케이션 feature, service logic, API 변경과 함께 있는가?
@@ -42,10 +43,9 @@ staging 전에 다음 질문에 하나라도 해당하면 commit을 나눈다.
 권장 분리 예:
 
 ```text
-docs: 테스트 작업 기준 정리
-test: 도메인과 repository 테스트 추가
-test: service 통합 테스트 추가
-test: API E2E 테스트 추가
+docs: agent 작업 기준 정리
+test: 기존 repository coverage 보강
+test: E2E 테스트 인프라 추가
 feat(db): simulation 사용자 unique 제약 추가 (#123)
 feat(simulation): 내 시뮬레이션 조회 API 추가 (#123)
 ```
@@ -54,9 +54,11 @@ feat(simulation): 내 시뮬레이션 조회 API 추가 (#123)
 
 ```text
 fix: 삭제 권한 검증 추가
+feat(simulation): 내 시뮬레이션 조회 API 추가 (#123)
 ```
 
-이 commit 안에는 삭제 권한 bug를 재현하는 test와 그 test를 통과시키는 최소 production fix를 함께 둘 수 있다.
+기능 또는 버그 수정을 직접 증명하는 테스트는 같은 commit에 둘 수 있다. 예를 들어 삭제 권한 bug를 재현하는 test와 그 test를 통과시키는 최소 production fix는 같은 commit에 포함할 수 있다.
+DB schema 변경은 별도 commit으로 먼저 분리한다. 기능 구현에 필요한 migration이라면 `feat(db): ... (#issue)` 형식을 우선 사용하고, DB 제약 자체를 검증하는 repository 또는 migration test는 같은 DB commit에 포함할 수 있다.
 
 ## Staging 원칙
 - 기본은 explicit file path를 나열해서 staging한다.

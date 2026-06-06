@@ -16,16 +16,15 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 - GitHub 인증은 `gh auth login`으로 처리한다.
 
 ## 절차
-1. `.agents/rules/git-workflow.md`를 읽는다.
-2. 현재 branch를 확인한다: `git branch --show-current`.
-3. 변경 상태를 확인한다: `git status --short`.
-4. base branch와 remote를 확인한다: `git remote -v`.
-5. PR에 포함될 commit을 확인한다.
-6. 필요한 검증이 완료되었는지 확인한다.
-7. `.agents/templates/PR.md`를 기준으로 PR body를 작성한다.
-8. branch가 remote에 없으면 push한다.
-9. 사용자가 PR 생성을 요청하면 `gh pr create`를 사용한다.
-10. 생성된 PR URL, draft 여부, base/head branch, 검증 결과를 사용자에게 보고한다.
+1. 현재 branch를 확인한다: `git branch --show-current`.
+2. 변경 상태를 확인한다: `git status --short`.
+3. base branch와 remote를 확인한다: `git remote -v`.
+4. PR에 포함될 commit을 확인한다.
+5. 필요한 검증이 완료되었는지 확인한다.
+6. `.agents/templates/PR.md`를 기준으로 PR body를 작성한다.
+7. branch가 remote에 없으면 push한다.
+8. 사용자가 PR 생성을 요청하면 `gh pr create`를 사용한다.
+9. 생성된 PR URL, draft 여부, base/head branch, 검증 결과를 사용자에게 보고한다.
 
 ## PR Title
 - PR title은 전체 issue 또는 branch의 대표 성격을 따른다.
@@ -39,6 +38,8 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 - 상세 내용: 주요 구현 내용과 중요한 설계 선택
 - 영향 범위: API 규격, 인증/권한, 데이터베이스, 백엔드 영향
 - 참고: 남은 위험, 후속 작업, 리뷰 포인트
+- PR 본문에는 변경 이유와 중요한 trade-off를 요약한다.
+- 오래 유지되어야 하는 구조, 도메인, 제품 판단은 별도 문서가 있을 때 해당 문서로 옮기고 PR에는 필요한 요약만 남긴다.
 
 ## Issue 연결
 - PR이 issue를 완료하면 body의 마지막 섹션인 `참고`에 `Closes #<issue-number>`를 남긴다.

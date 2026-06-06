@@ -56,7 +56,7 @@ description: 사용자의 요구사항을 GitHub issue 제목과 본문으로 �
 2. `gh auth status`로 인증 상태를 확인한다.
 3. `gh issue create --title "<title>" --body "<body>"`를 실행한다.
 4. 생성 후 issue number, title, URL을 보고한다.
-5. 다음 작업을 바로 시작할 수 있도록 branch name 후보를 함께 제안한다.
+5. 다음 작업을 바로 시작할 수 있도록 `branch` skill 형식에 맞는 branch name 후보를 함께 제안한다.
 
 ## 실패 처리
 - `gh`가 없으면 GitHub CLI 설치가 필요하다고 보고한다.
@@ -65,5 +65,5 @@ description: 사용자의 요구사항을 GitHub issue 제목과 본문으로 �
 
 ## 출력 기준
 - 이슈 초안만 작성한 경우: 제목과 본문만 간결하게 보여준다.
-- 실제 생성한 경우: issue number, title, URL, 다음 branch name 후보를 보고한다.
+- 실제 생성한 경우: issue number, title, URL, `branch` skill 형식에 맞는 다음 branch name 후보를 보고한다.
 - 검증 결과나 구현 계획은 issue 본문에 넣지 않는다.
