@@ -1,0 +1,312 @@
+:root {
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #151a1e;
+  background: #f4f6f3;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    linear-gradient(180deg, rgba(244, 246, 243, 0.96), rgba(232, 237, 232, 0.96)),
+    #f4f6f3;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  border: 0;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app-shell {
+  width: min(1180px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 24px 0;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 72px;
+}
+
+.brand-block {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 8px;
+  color: #f7fbf8;
+  background: #151a1e;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.eyebrow,
+.label {
+  margin: 0;
+  color: #687171;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid #d7dddc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.nav-tabs a {
+  min-width: 92px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  color: #586064;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.nav-tabs a[aria-current='page'] {
+  color: #101418;
+  background: #eef3ef;
+}
+
+.trading-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 280px;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.side-panel,
+.market-panel,
+.detail-panel,
+.metric-card {
+  border: 1px solid #d7dddc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.side-panel,
+.detail-panel {
+  padding: 18px;
+}
+
+.balance-block {
+  display: grid;
+  gap: 8px;
+}
+
+.balance-block strong {
+  font-size: 24px;
+}
+
+.primary-action {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 18px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #147a55;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.primary-action:hover {
+  background: #106a49;
+}
+
+.market-panel {
+  min-width: 0;
+  padding: 18px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: #17553d;
+  background: #dff2e9;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.sparkline {
+  margin: 18px 0;
+  border-radius: 8px;
+  background: #101418;
+  overflow: hidden;
+}
+
+.sparkline svg {
+  display: block;
+  width: 100%;
+  height: 220px;
+}
+
+.sparkline polyline {
+  fill: none;
+  stroke: #19a974;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sparkline rect {
+  fill: #f4b942;
+  opacity: 0.86;
+}
+
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metric-card {
+  display: grid;
+  gap: 8px;
+  min-height: 108px;
+  padding: 14px;
+}
+
+.metric-card span,
+.metric-card small,
+dt {
+  color: #657071;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.metric-card strong {
+  font-size: 20px;
+}
+
+.metric-card[data-tone='positive'] small {
+  color: #147a55;
+}
+
+.metric-card[data-tone='accent'] small {
+  color: #9a6a00;
+}
+
+.detail-panel dl {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0 0;
+}
+
+.detail-panel div {
+  display: grid;
+  gap: 4px;
+}
+
+.detail-panel dt,
+.detail-panel dd {
+  margin: 0;
+}
+
+.detail-panel dd {
+  color: #20272b;
+  font-weight: 700;
+}
+
+@media (max-width: 960px) {
+  .top-bar,
+  .trading-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .top-bar {
+    align-items: flex-start;
+  }
+
+  .trading-layout {
+    display: grid;
+  }
+
+  .nav-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    width: min(100% - 20px, 1180px);
+    padding: 14px 0;
+  }
+
+  .top-bar {
+    display: grid;
+  }
+
+  .market-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sparkline svg {
+    height: 180px;
+  }
+}
