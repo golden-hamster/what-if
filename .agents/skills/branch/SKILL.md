@@ -1,6 +1,6 @@
 ---
 name: branch
-description: Git branch를 생성하거나 전환한다. Codex가 새 작업 branch 생성, issue 기반 branch naming, issue 없는 branch naming, dirty worktree 처리, branch 전환 또는 branch 이름 후보 제안을 요청받았을 때 사용한다.
+description: Git branch를 생성하거나 전환한다. 새 작업 branch 생성, issue 기반 branch naming, issue 없는 branch naming, dirty worktree 처리, branch 전환 또는 branch 이름 후보 제안을 요청받았을 때 사용한다.
 ---
 
 # Branch
@@ -21,6 +21,8 @@ description: Git branch를 생성하거나 전환한다. Codex가 새 작업 bra
   - 예: `fix/#124-api-validation`
   - 예: `docs/#125-agent-workflow`
 - issue가 없는 작업은 `<type>/<short-slug>` 형식을 사용한다.
+  - 예: `docs/frontend-agent-setup`
+  - 예: `chore/update-gradle-wrapper`
 - `type`은 실제 작업 성격에 따라 고른다.
   - `feat`: 새 기능 또는 사용자/API 동작 추가
   - `fix`: 버그, 회귀, 잘못된 동작 수정
