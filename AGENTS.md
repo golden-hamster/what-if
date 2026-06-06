@@ -14,6 +14,7 @@
 ## Agent 작업 지침
 - 전체 프로젝트 공통 Agent 지침은 `/.agents/` 아래에 둔다.
 - branch, issue, plan, commit, PR 같은 공통 workflow는 `/.agents/skills/`를 따른다.
+- 작업 완료 응답에는 이번 작업에서 사용한 skill 이름을 포함한다.
 - PLAN, REPORT, PR 본문 템플릿은 `/.agents/templates/`를 사용한다.
 - 작업 계획과 보고서는 요청 영역의 `.agents/plans/`, `.agents/reports/` 아래에 둔다.
 - 백엔드 전용 rule과 skill은 `back/.agents/` 아래에 둔다.

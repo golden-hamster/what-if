@@ -57,8 +57,6 @@ back/
 10. 구현 작업은 `/.agents/templates/REPORT.md`를 사용해 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
 11. branch 요청은 `branch` skill, commit 요청은 `commit` skill, PR 요청은 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.
 
-작업 완료 후 사용자에게 보내는 최종 응답에는 이번 작업에서 사용한 skill 이름을 포함한다.
-
 ## 표준 명령
 Windows:
 
@@ -140,7 +138,6 @@ Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요
 3. 구현 작업은 백엔드 `code-review` skill 기준으로 self-review한다.
 4. 구현 작업이면 같은 작업 단위의 REPORT를 갱신한다.
 5. 무엇을 변경했고 어떤 검증을 실행했는지 보고한다.
-6. 사용자에게 보내는 최종 응답에 사용한 skill 목록을 보고한다.
-7. branch 생성 또는 전환이 요청되면 `branch` skill을 따른다.
-8. commit이 요청되면 `commit` skill을 따른다.
-9. PR이 요청되면 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.
+6. branch 생성 또는 전환이 요청되면 `branch` skill을 따른다.
+7. commit이 요청되면 `commit` skill을 따른다.
+8. PR이 요청되면 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.
