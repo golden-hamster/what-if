@@ -15,28 +15,32 @@
 - `settings.gradle`
 - `src/main/resources/application.yaml`
 - 관련 코드가 있는 `src/main/java`와 `src/test/java`
-- `.agents/skills/` 아래의 관련 skill
-- `.agents/rules/` 아래의 관련 rule
+- `/.agents/skills/` 아래의 공통 workflow skill
+- `back/.agents/skills/` 아래의 백엔드 전용 skill
+- `back/.agents/rules/` 아래의 관련 rule
 
 `docs/` 또는 `back/docs/`가 추가되어 있더라도, 사용자가 명시적으로 요청한 경우에만 개인 참고 문서로 읽거나 수정한다.
 
-## AI 작업 자료 위치
-백엔드 전용 AI 작업 자료는 `back/.agents/` 아래에 둔다.
+## Agent 문서 구조
+공통 Agent 지침은 `/.agents/` 아래에 둔다. 백엔드 전용 Agent 문서는 `back/.agents/` 아래에 둔다.
 
 권장 구조는 다음과 같다.
 
 ```text
+.agents/
+  skills/
+  templates/
+
 back/
   AGENTS.md
   .agents/
     rules/
     skills/
-    templates/
     plans/
     reports/
 ```
 
-작업 보고서, 계획서, PR 본문 같은 산출물을 만들 때는 `.agents/templates/`가 있으면 해당 템플릿을 우선 사용한다. `.agents/plans/`와 `.agents/reports/` 아래의 작업 산출물은 로컬 전용으로 취급하고 git에 포함하지 않는다.
+작업 보고서, 계획서, PR 본문 같은 산출물을 만들 때는 `/.agents/templates/`를 우선 사용한다. 백엔드 작업 산출물은 `back/.agents/plans/`와 `back/.agents/reports/` 아래에 두고 git에 포함하지 않는다.
 
 ## AI 개발 워크플로우
 기본 작업 흐름은 다음을 따른다.
@@ -44,14 +48,14 @@ back/
 1. 사용자의 요청을 작업 유형으로 분류하고 필요한 skill을 선택한다.
 2. 새 GitHub issue를 작성하거나 생성하는 작업이면 `issue-create` skill을 사용한다.
 3. 기존 GitHub issue 기반 작업이면 `issue-start` skill로 issue를 조회하고 요구사항을 정리한다.
-4. 기능 추가, 버그 수정, high-impact 변경, 사용자가 계획을 요청한 작업은 `plan` skill과 `.agents/templates/PLAN.md`를 사용해 계획을 작성한다.
+4. 기능 추가, 버그 수정, high-impact 변경, 사용자가 계획을 요청한 작업은 `plan` skill과 `/.agents/templates/PLAN.md`를 사용해 계획을 작성한다.
 5. high-impact 변경이거나 계획 검토 요청이 있으면 `plan-review` skill로 보완한다.
 6. plan이 필요한 작업은 최종 plan 요약과 plan path를 사용자에게 보여주고 승인을 기다린다.
 7. 사용자가 plan을 확인하고 구현을 승인하면 `AGENTS.md`와 관련 rule을 따라 구현한다.
-8. 테스트 작성 또는 재구성이 필요하면 `testing` skill을 적용한다.
-9. 구현과 검증 후 `code-review` skill로 변경 diff를 self-review한다.
-10. 구현 작업은 `.agents/templates/REPORT.md`를 사용해 `.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
-11. branch 요청은 `branch` skill, commit 요청은 `commit` skill, PR 요청은 `pull-request` skill과 `.agents/templates/PR.md`를 따른다.
+8. 테스트 작성 또는 재구성이 필요하면 백엔드 `testing` skill을 적용한다.
+9. 구현과 검증 후 백엔드 `code-review` skill로 변경 diff를 self-review한다.
+10. 구현 작업은 `/.agents/templates/REPORT.md`를 사용해 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
+11. branch 요청은 `branch` skill, commit 요청은 `commit` skill, PR 요청은 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.
 
 작업 완료 후 사용자에게 보내는 최종 응답에는 이번 작업에서 사용한 skill 이름을 포함한다.
 
@@ -120,7 +124,7 @@ cd back
 작은 문서 수정이나 단일 파일 수정은 별도 plan 없이 편집 전 scope 공유로 진행할 수 있다.
 
 ## 작업 추적
-구현 작업 보고서는 `.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
+구현 작업 보고서는 `back/.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
 같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
 API를 추가, 변경, 삭제하는 작업은 REPORT에 최종 API 규격을 함께 남긴다.
 
@@ -133,10 +137,10 @@ Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요
 ## 완료 체크리스트
 1. 변경한 영역에 맞는 검증 명령을 실행한다.
 2. 변경 목록이 현재 작업 범위의 source와 설정 파일 중심인지 확인한다.
-3. 구현 작업은 `code-review` skill 기준으로 self-review한다.
+3. 구현 작업은 백엔드 `code-review` skill 기준으로 self-review한다.
 4. 구현 작업이면 같은 작업 단위의 REPORT를 갱신한다.
 5. 무엇을 변경했고 어떤 검증을 실행했는지 보고한다.
 6. 사용자에게 보내는 최종 응답에 사용한 skill 목록을 보고한다.
 7. branch 생성 또는 전환이 요청되면 `branch` skill을 따른다.
 8. commit이 요청되면 `commit` skill을 따른다.
-9. PR이 요청되면 `pull-request` skill과 `.agents/templates/PR.md`를 따른다.
+9. PR이 요청되면 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.

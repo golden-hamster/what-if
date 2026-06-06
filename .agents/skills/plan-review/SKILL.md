@@ -1,28 +1,29 @@
 ---
 name: plan-review
-description: 코딩 전에 기존 구현 계획을 리뷰하고 보완한다. Codex가 plan 승인, 보완, 반박, 정교화 요청을 받았거나 .agents/plans 아래 계획 또는 high-impact 변경 계획을 검토해야 할 때 사용한다.
+description: 코딩 전에 기존 구현 계획을 리뷰하고 보완한다. Codex가 plan 승인, 보완, 반박, 정교화 요청을 받았거나 요청 영역의 .agents/plans 아래 계획 또는 high-impact 변경 계획을 검토해야 할 때 사용한다.
 ---
 
 # 계획 리뷰
 
 ## 목적
-구현 전 계획이 architecture, API 규격, security, database, domain rule, test strategy, scope risk를 충분히 고려했는지 다각도로 검토한다.
+구현 전 계획이 architecture, API 규격, security, data/state integrity, domain rule, UI 영향, test strategy, scope risk를 충분히 고려했는지 다각도로 검토한다.
 
 ## 절차
 1. 제안된 plan과 최신 사용자 지시를 읽는다.
-2. plan을 `AGENTS.md`와 관련 `.agents/rules/` 문서에 대조한다.
+2. plan을 `AGENTS.md`, 요청 영역의 `AGENTS.md`, 관련 rule 문서에 대조한다.
 3. 요청과 관련된 코드, 테스트, 설정을 확인한다.
 4. 아래 검토 관점으로 plan을 리뷰한다.
 5. 문제가 있으면 plan을 수정한 뒤 다시 검토한다.
 6. 집중해서 반영할 변경을 제안하거나 최종 plan으로 정리한다.
 
 ## 검토 관점
-- Architecture: module boundary와 `Controller -> Service -> Repository` 흐름을 지키는가?
-- API 규격: response shape, status code, DTO 의미를 보존하는가? API를 건드리면 `.agents/rules/api-spec.md`를 읽는다.
-- Security: authentication, authorization, secret handling, IDOR risk를 검토했는가? auth나 민감 데이터를 건드리면 `.agents/rules/security.md`를 읽는다.
-- Database and Persistence: entity relationship, migration, query behavior, transaction boundary, test data 영향을 고려했는가?
+- Architecture: 요청 영역의 module boundary와 layer flow를 지키는가?
+- API 규격: response shape, status code, DTO 의미, client 영향을 보존하는가?
+- Security: authentication, authorization, secret handling, IDOR risk를 검토했는가?
+- Database and Persistence: backend 변경이면 entity relationship, migration, query behavior, transaction boundary, test data 영향을 고려했는가?
+- Frontend and UI: frontend 변경이면 화면 상태, 접근성, 반응형, 실제 데이터 표시 규칙을 고려했는가?
 - Domain Rules: 용어, invariant, business rule, state transition이 모든 read/write path에서 유지되는가?
-- Test Strategy: validation이 변경 layer와 맞고, backend 작업은 실패하는 테스트를 먼저 계획하는가?
+- Test Strategy: validation이 변경 layer와 맞고, backend 작업은 필요한 경우 실패하는 테스트를 먼저 계획하는가?
 - Scope and Rollback Risk: review 가능한 크기인가, 안전한 순서로 나뉘었는가, 필요하면 되돌릴 수 있는가?
 - Devil's Advocate: 더 단순한 plan, 숨은 가정, 누락된 scenario, 위험한 구현 순서, 불필요한 복잡성이 있는가?
 
@@ -41,6 +42,7 @@ description: 코딩 전에 기존 구현 계획을 리뷰하고 보완한다. Co
 - validation command가 변경 영역과 맞다.
 - DTO나 API type이 바뀔 때 클라이언트 영향이 고려되어 있다.
 - backend 구현 계획은 behavior 변경 시 의도한 test layer와 TDD 순서를 포함한다.
+- frontend 구현 계획은 필요한 브라우저 확인, 화면 상태, 반응형 검증을 포함한다.
 - unresolved ambiguity를 추측하지 않고 명시한다.
 
 ## 산출물

@@ -11,7 +11,7 @@ description: 코드 변경을 버그와 회귀 위험 중심으로 리뷰한다.
 ## 공통 절차
 1. diff 또는 사용자가 지정한 파일을 확인한다.
 2. correctness, regression, security, data integrity, missing test를 우선한다.
-3. 변경이 `AGENTS.md`와 관련 `.agents/rules/`를 지키는지 확인한다.
+3. 변경이 `AGENTS.md`와 관련 `back/.agents/rules/`를 지키는지 확인한다.
 4. 관련이 있으면 API 규격, auth behavior, error handling을 검증한다.
 
 ## 작업 후 Self-review

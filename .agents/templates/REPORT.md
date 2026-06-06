@@ -50,6 +50,7 @@ API 추가, 변경, 삭제가 있을 때만 이 섹션을 남기고 최종 API �
 - API 규격: 응답 형태, status code, DTO 영향
 - Security: 인증, 권한, secret 처리, 민감 데이터 노출 위험
 - Database and Persistence: entity 관계, query, transaction, migration, 테스트 데이터 영향
+- Frontend and UI: 화면 상태, 접근성, 반응형, 실제 데이터 표시 규칙
 - Domain Rules: 용어, 불변식, 상태 전이, 비즈니스 규칙
 - Test Strategy: 변경 범위에 맞는 테스트, build, 수동 확인
 - Scope and Rollback Risk: 변경 크기, 단계 분리, 되돌리기 난이도

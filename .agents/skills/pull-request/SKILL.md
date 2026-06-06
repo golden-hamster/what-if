@@ -21,7 +21,7 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 3. base branch와 remote를 확인한다: `git remote -v`.
 4. PR에 포함될 commit을 확인한다.
 5. 필요한 검증이 완료되었는지 확인한다.
-6. `.agents/templates/PR.md`를 기준으로 PR body를 작성한다.
+6. `/.agents/templates/PR.md`를 기준으로 PR body를 작성한다.
 7. branch가 remote에 없으면 push한다.
 8. 사용자가 PR 생성을 요청하면 `gh pr create`를 사용한다.
 9. 생성된 PR URL, draft 여부, base/head branch, 검증 결과를 사용자에게 보고한다.
@@ -32,11 +32,11 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 - `type`은 branch type 또는 issue의 대표 성격으로 고른다.
 
 ## PR Body
-`.agents/templates/PR.md` 구조를 사용한다.
+`/.agents/templates/PR.md` 구조를 사용한다.
 
 - 개요: 변경 목적과 사용자 영향
 - 상세 내용: 주요 구현 내용과 중요한 설계 선택
-- 영향 범위: API 규격, 인증/권한, 데이터베이스, 백엔드 영향
+- 영향 범위: API 규격, 인증/권한, 데이터베이스, 프론트엔드, 백엔드 영향
 - 참고: 남은 위험, 후속 작업, 리뷰 포인트
 - PR 본문에는 변경 이유와 중요한 trade-off를 요약한다.
 - 오래 유지되어야 하는 구조, 도메인, 제품 판단은 별도 문서가 있을 때 해당 문서로 옮기고 PR에는 필요한 요약만 남긴다.

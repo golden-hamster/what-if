@@ -1,6 +1,6 @@
 ---
 name: issue-start
-description: 기존 GitHub issue를 읽고 백엔드 작업 시작 준비를 한다. Codex가 issue 번호나 URL을 받아 issue를 가져오고, 요구사항을 요약하고, 관련 코드를 조사하고, branch skill 기준으로 작업 branch를 준비하고, .agents/templates/PLAN.md 기반 계획을 작성한 뒤 구현 전 사용자 승인을 기다려야 할 때 사용한다.
+description: 기존 GitHub issue를 읽고 작업 시작 준비를 한다. Codex가 issue 번호나 URL을 받아 issue를 가져오고, 요구사항을 요약하고, 관련 코드를 조사하고, branch skill 기준으로 작업 branch를 준비하고, /.agents/templates/PLAN.md 기반 계획을 작성한 뒤 구현 전 사용자 승인을 기다려야 할 때 사용한다.
 ---
 
 # Issue Start
@@ -16,7 +16,7 @@ description: 기존 GitHub issue를 읽고 백엔드 작업 시작 준비를 한
 - 현재 repository에 GitHub remote가 있어야 한다. 없으면 사용자가 issue URL을 제공해야 한다.
 
 ## 절차
-1. `AGENTS.md`, `.agents/skills/branch/SKILL.md`, `.agents/skills/plan/SKILL.md`, `.agents/skills/plan-review/SKILL.md`, 관련 `.agents/rules/`를 읽는다.
+1. `AGENTS.md`, 요청 영역의 `AGENTS.md`, `.agents/skills/branch/SKILL.md`, `.agents/skills/plan/SKILL.md`, `.agents/skills/plan-review/SKILL.md`, 관련 rule을 읽는다.
 2. issue 대상을 해석한다.
 3. GitHub CLI 사용 가능 여부를 확인한다: `gh --version`, `gh auth status`.
 4. issue를 가져온다.
@@ -32,7 +32,7 @@ description: 기존 GitHub issue를 읽고 백엔드 작업 시작 준비를 한
 9. branch 생성이 막히는 변경사항이 있으면 issue-start를 중단하고 사용자 확인을 기다린다.
 10. tracked code를 수정하기 전에 작업 branch를 생성한다.
 11. 계획 전에 관련 코드와 테스트를 조사한다.
-12. `plan` skill과 `.agents/templates/PLAN.md`를 사용해 `.agents/plans/issue-<number>.md`를 작성한다.
+12. `plan` skill과 `/.agents/templates/PLAN.md`를 사용해 요청 영역의 `.agents/plans/issue-<number>.md`를 작성한다.
 13. `plan-review` 관점을 적용해 사용자에게 보여줄 준비가 될 때까지 plan을 갱신한다.
 14. 최종 plan 요약을 보여주고, 구현 전 사용자 승인을 기다린다.
 

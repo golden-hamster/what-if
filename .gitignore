@@ -261,6 +261,10 @@ back/.agents/plans/*
 back/.agents/reports/*
 !back/.agents/plans/.gitkeep
 !back/.agents/reports/.gitkeep
+front/.agents/plans/*
+front/.agents/reports/*
+!front/.agents/plans/.gitkeep
+!front/.agents/reports/.gitkeep
 
 # Personal planning artifacts
 /goals/

@@ -1,6 +1,6 @@
 ---
 name: plan
-description: 구현 전에 백엔드 작업 계획을 작성한다. Codex가 범위 조사, 구현 계획 작성, 작업 분리, 위험 식별, 코드나 프로젝트 파일 편집 전 사용자 승인 게이트 준비가 필요할 때 사용한다.
+description: 구현 전에 작업 계획을 작성한다. Codex가 범위 조사, 구현 계획 작성, 작업 분리, 위험 식별, 코드나 프로젝트 파일 편집 전 사용자 승인 게이트 준비가 필요할 때 사용한다.
 ---
 
 # 계획 작성
@@ -17,9 +17,9 @@ description: 구현 전에 백엔드 작업 계획을 작성한다. Codex가 범
 - 사용자가 계획을 요청한 작업
 
 ## 절차
-1. `AGENTS.md`와 관련 `.agents/rules/`를 읽는다.
+1. `AGENTS.md`, 요청 영역의 `AGENTS.md`, 관련 rule을 읽는다.
 2. 요청과 관련된 production code와 test를 조사한다.
-3. `.agents/templates/PLAN.md`를 사용해 `.agents/plans/<task>.md`를 작성한다.
+3. `/.agents/templates/PLAN.md`를 사용해 요청 영역의 `.agents/plans/<task>.md`를 작성한다.
 4. 목표, 현재 구조, 변경안, 예상 파일, 검증 방법, 위험을 포함한다.
 5. plan-review가 필요하면 plan을 보완한다.
 6. 사용자에게 최종 plan 요약과 plan path를 보여주고 승인을 기다린다.
@@ -32,4 +32,4 @@ description: 구현 전에 백엔드 작업 계획을 작성한다. Codex가 범
 - 조사한 근거와 확인된 가정을 기준으로 작성한다.
 
 ## 산출물
-plan은 로컬 작업 산출물이다. 기본 위치는 `.agents/plans/`이고 파일 이름은 `<task>.md` 형식을 사용한다.
+plan은 로컬 작업 산출물이다. 기본 위치는 요청 영역의 `.agents/plans/`이고 파일 이름은 `<task>.md` 형식을 사용한다.

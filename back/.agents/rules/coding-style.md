@@ -63,7 +63,7 @@
 - resource path는 복수형을 사용한다.
 - request body에는 `@Valid @RequestBody`를 사용한다.
 - Controller는 request 값을 service에 전달하고 response DTO를 반환하는 orchestration에 머문다.
-- Controller response body는 `.agents/rules/api-spec.md`의 공통 응답 규격을 따른다.
+- Controller response body는 `back/.agents/rules/api-spec.md`의 공통 응답 규격을 따른다.
 
 좋은 예시:
 
@@ -182,7 +182,7 @@ public class User {
 - request/response DTO는 Java `record`를 사용한다.
 - request DTO에는 필요한 Jakarta Validation을 둔다.
 - Controller의 request body에는 필요한 경우 `@Valid`를 사용한다.
-- response DTO 의미나 필드명 변경은 API 규격 변경으로 보고 `.agents/rules/api-spec.md`를 따른다.
+- response DTO 의미나 필드명 변경은 API 규격 변경으로 보고 `back/.agents/rules/api-spec.md`를 따른다.
 - response DTO는 entity를 인자로 받는 `from` 또는 필요한 값들을 받는 `of` factory method를 우선한다.
 
 좋은 예시:
@@ -232,7 +232,7 @@ User user = userRepository.findById(userId)
 - class-level `@Transactional(readOnly = true)`와 write method의 method-level `@Transactional`을 조합한다.
 - read/write 의도를 method 이름과 annotation으로 명확히 한다.
 - JPA dirty checking, lazy loading, cascade 동작에 의존하는 변경은 테스트로 검증한다.
-- transaction 또는 persistence 동작이 중요한 변경은 `.agents/skills/testing/SKILL.md`에 따라 H2 기반 테스트를 작성한다.
+- transaction 또는 persistence 동작이 중요한 변경은 `back/.agents/skills/testing/SKILL.md`에 따라 H2 기반 테스트를 작성한다.
 
 ## Logging
 - 일반 출력도 logger로 남긴다.

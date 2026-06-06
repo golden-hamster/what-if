@@ -12,7 +12,7 @@ description: Git branch를 생성하거나 전환한다. Codex가 새 작업 bra
 - branch 생성이나 전환 전에 `git status --short`와 현재 branch를 확인한다.
 - 사용자나 다른 도구가 만든 변경은 보존한다.
 - 현재 요청과 관련된 변경만 새 작업 branch에 포함한다.
-- `.agents/plans/`와 `.agents/reports/` 아래의 작업 산출물만 변경되어 있으면 계속 진행할 수 있다.
+- 요청 영역의 `.agents/plans/`와 `.agents/reports/` 아래의 작업 산출물만 변경되어 있으면 계속 진행할 수 있다.
 - 그 외 modified, deleted, untracked file이 있으면 branch 생성 전에 변경 목록을 사용자에게 보고하고 승인, 분리, 보존 방식을 확인한다.
 
 ## Branch 이름
