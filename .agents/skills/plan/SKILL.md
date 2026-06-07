@@ -24,6 +24,9 @@ description: back/ 작업에서 구현 전 작업 계획을 작성한다. Codex�
 3. `back/.agents/rules/`와 관련 skill을 읽는다.
 4. 요청과 관련된 production code와 test를 조사한다.
 5. `/.agents/templates/PLAN.md`를 사용해 `back/.agents/plans/<task>.md`를 작성한다.
+   - issue 기반 작업의 `<task>`는 `issue-<number>-<branch-slug>` 형식을 사용한다.
+   - `<branch-slug>`는 branch 이름의 작업 설명 부분을 사용한다. 예: `feat/#9-simulation-create` 또는 `simulation-create` -> `issue-9-simulation-create`
+   - issue 없는 작업은 branch slug를 사용한다. 예: `refactor/service-cleanup` -> `service-cleanup`
 6. 목표, 현재 구조, 변경안, 예상 파일, 검증 방법, 위험을 포함한다.
 7. `Plan Review 적용 기준`에 해당하면 `plan-review` skill로 PLAN을 보완한다.
 8. 사용자에게 최종 plan 요약과 plan path를 보여주고 승인을 기다린다.
@@ -45,3 +48,4 @@ description: back/ 작업에서 구현 전 작업 계획을 작성한다. Codex�
 
 ## 산출물
 plan은 로컬 작업 산출물이다. 기본 위치는 `back/.agents/plans/`이고 파일 이름은 `<task>.md` 형식을 사용한다.
+같은 작업 단위의 REPORT도 같은 `<task>.md` 파일명을 사용한다.

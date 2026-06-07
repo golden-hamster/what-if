@@ -42,6 +42,12 @@ back/
 
 작업 보고서, 계획서, PR 본문 같은 산출물을 만들 때는 `/.agents/templates/`를 우선 사용한다. 백엔드 작업 산출물은 `back/.agents/plans/`와 `back/.agents/reports/` 아래에 두고 git에 포함하지 않는다.
 
+PLAN과 REPORT는 같은 작업 식별자를 파일명으로 사용한다.
+
+- issue 기반 작업은 `issue-<number>-<branch-slug>.md` 형식을 사용한다.
+- `<branch-slug>`는 branch 이름의 작업 설명 부분을 사용한다. 예: `feat/#9-simulation-create` 또는 `simulation-create` -> `issue-9-simulation-create.md`
+- issue 없는 작업은 branch slug만 사용한다. 예: `refactor/service-cleanup` -> `service-cleanup.md`
+
 ## AI 개발 워크플로우
 issue, branch, commit, PR 작업은 루트 `AGENTS.md`의 공통 workflow를 따른다.
 
@@ -72,7 +78,7 @@ issue, branch, commit, PR 작업은 루트 `AGENTS.md`의 공통 workflow를 따
    - 구현과 검증 후 `back/.agents/skills/code-review` 기준으로 diff를 검토한다.
    - 발견한 문제는 현재 범위 안에서 수정하거나, 범위를 넘으면 사용자에게 보고한다.
 8. REPORT를 갱신한다.
-   - 구현 작업은 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 남긴다.
+   - 구현 작업은 PLAN과 같은 작업 식별자를 사용해 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 남긴다.
    - 같은 작업 단위의 후속 요청은 기존 REPORT를 계속 갱신한다.
    - API를 추가, 변경, 삭제하면 최종 API 규격을 함께 남긴다.
 9. 완료를 보고한다.
@@ -142,7 +148,7 @@ cd back
 - 변경한 영역에 맞는 최소 검증 명령을 실행하고 결과를 보고한다.
 
 ## 작업 추적
-구현 작업 보고서는 `back/.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
+구현 작업 보고서는 PLAN과 같은 작업 식별자를 사용해 `back/.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
 같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
 API를 추가, 변경, 삭제하는 작업은 REPORT에 최종 API 규격을 함께 남긴다.
 
