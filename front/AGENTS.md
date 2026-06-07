@@ -28,6 +28,7 @@
 front/
   AGENTS.md
   .agents/
+    reports/
     rules/
 ```
 
@@ -76,4 +77,7 @@ npm.cmd run lint
 ## 검증 기준
 - 프론트엔드 코드 변경은 변경 범위에 맞게 `npm.cmd run lint`와 `npm.cmd run build`를 우선 실행한다.
 - UI 변경은 가능한 경우 dev server를 띄워 브라우저에서 확인한다.
+- UI 변경 작업 후 스크린샷을 남길 수 있으면 `front/.agents/reports/<issue-slug>/` 아래에 로컬 검증 자료로 저장한다.
+- 기본 스크린샷 이름은 `desktop.png`, `mobile.png`를 사용한다.
+- 예: `front/.agents/reports/#19-trading-candles/desktop.png`, `front/.agents/reports/#19-trading-candles/mobile.png`
 - 백엔드 Gradle 테스트는 프론트엔드만 변경한 경우 실행하지 않는다.

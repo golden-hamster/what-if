@@ -259,6 +259,7 @@ gradle-app.setting
 # Agent local artifacts
 back/.agents/plans/*
 back/.agents/reports/*
+front/.agents/reports/*
 !back/.agents/plans/.gitkeep
 !back/.agents/reports/.gitkeep
 # Personal planning artifacts
