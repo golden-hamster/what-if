@@ -29,20 +29,18 @@ front/
   AGENTS.md
   .agents/
     rules/
-    plans/
-    reports/
 ```
 
-작업 보고서, 계획서, PR 본문 같은 산출물을 만들 때는 `/.agents/templates/`를 우선 사용한다. 프론트엔드 작업 산출물은 `front/.agents/plans/`와 `front/.agents/reports/` 아래에 두고 git에 포함하지 않는다.
+PR 본문을 만들 때는 `/.agents/templates/PR.md`를 우선 사용한다.
 
 ## AI 개발 워크플로우
-기본 작업 흐름은 루트 `AGENTS.md`의 `Agent 작업 흐름`을 따른다.
+issue, branch, commit, PR 작업은 루트 `AGENTS.md`의 공통 workflow를 따른다.
 
-프론트엔드 작업에서는 추가로 다음을 적용한다.
+구현은 별도 plan/report 산출물 대신 채팅에서 짧은 scope와 검증 방법을 공유하고 진행한다.
 
 - React component, routing, data fetching, bundle 영향이 있으면 `vercel-react-best-practices`를 참고한다.
 - UI 작업은 `front/.agents/rules/design.md`를 참고하되, Binance 브랜드를 모방하지 않는다.
-- 구현 작업 보고와 UI/API 변경 기록은 이 문서의 `작업 추적` 기준을 따른다.
+- 구현 후 변경 범위에 맞게 lint, build, 브라우저 확인 결과를 보고한다.
 
 ## 표준 명령
 PowerShell에서는 `npm` 대신 `npm.cmd`를 사용한다.
@@ -79,9 +77,3 @@ npm.cmd run lint
 - 프론트엔드 코드 변경은 변경 범위에 맞게 `npm.cmd run lint`와 `npm.cmd run build`를 우선 실행한다.
 - UI 변경은 가능한 경우 dev server를 띄워 브라우저에서 확인한다.
 - 백엔드 Gradle 테스트는 프론트엔드만 변경한 경우 실행하지 않는다.
-
-## 작업 추적
-구현 작업 보고서는 `front/.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
-같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
-
-API 호출, route, 화면 상태, 주요 UI 변경이 있으면 REPORT에 최종 동작 기준을 함께 남긴다.
