@@ -260,6 +260,7 @@ h2 {
 
 .home-layout,
 .entry-layout,
+.trading-layout,
 .trading-placeholder {
   display: grid;
   gap: 16px;
@@ -271,6 +272,7 @@ h2 {
 }
 
 .entry-layout,
+.trading-layout,
 .trading-placeholder {
   grid-template-columns: minmax(0, 1fr) 320px;
 }
@@ -317,6 +319,16 @@ h2 {
   background: rgba(14, 203, 129, 0.12);
   font-size: 13px;
   font-weight: 800;
+}
+
+.status-pill[data-tone='negative'] {
+  color: #f6465d;
+  background: rgba(246, 70, 93, 0.12);
+}
+
+.status-pill[data-tone='neutral'] {
+  color: #929aa5;
+  background: #2b3139;
 }
 
 .sparkline {
@@ -379,8 +391,136 @@ dt {
   color: #0ecb81;
 }
 
+.metric-tile[data-tone='negative'] small,
+.metric-tile[data-tone='negative'] strong {
+  color: #f6465d;
+}
+
+.metric-tile[data-tone='positive'] strong {
+  color: #0ecb81;
+}
+
 .metric-tile[data-tone='accent'] small {
   color: #fcd535;
+}
+
+.chart-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.chart-mode {
+  width: 220px;
+}
+
+.candle-chart {
+  margin: 16px 0;
+  border: 1px solid #2b3139;
+  border-radius: 8px;
+  background: #0b0e11;
+  overflow: hidden;
+}
+
+.candle-chart svg {
+  display: block;
+  width: 100%;
+  height: 260px;
+}
+
+.candle-chart polyline {
+  fill: none;
+  stroke: #0ecb81;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 4;
+}
+
+.candle-chart .candle-wick {
+  stroke-width: 1.6;
+}
+
+.candle-chart .candle-wick[data-tone='positive'] {
+  stroke: #0ecb81;
+}
+
+.candle-chart .candle-wick[data-tone='negative'] {
+  stroke: #f6465d;
+}
+
+.candle-chart .candle-body[data-tone='positive'] {
+  fill: #0ecb81;
+}
+
+.candle-chart .candle-body[data-tone='negative'] {
+  fill: #f6465d;
+}
+
+.candle-chart .volume-bar {
+  fill: #fcd535;
+  opacity: 0.32;
+}
+
+.candle-chart circle {
+  fill: #0ecb81;
+}
+
+.candle-table-wrap {
+  max-width: 100%;
+  border: 1px solid #2b3139;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  color: #eaecef;
+  font-size: 13px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 12px;
+  border-bottom: 1px solid #2b3139;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.data-table th:first-child,
+.data-table td:first-child {
+  text-align: left;
+}
+
+.data-table th {
+  color: #929aa5;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.empty-state {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid #2b3139;
+  border-radius: 8px;
+  background: #0b0e11;
+}
+
+.empty-state strong {
+  color: #ffffff;
+}
+
+.empty-state p {
+  color: #929aa5;
+  font-size: 14px;
 }
 
 .detail-panel dl {
@@ -458,13 +598,19 @@ dt {
 @media (max-width: 820px) {
   .app-header,
   .entry-layout,
+  .trading-layout,
   .trading-placeholder,
   .home-layout {
     grid-template-columns: 1fr;
   }
 
   .app-header {
+    display: grid;
     align-items: flex-start;
+  }
+
+  .brand-block {
+    min-width: 0;
   }
 
   .nav-actions,
@@ -499,6 +645,10 @@ dt {
 
   .market-grid {
     grid-template-columns: 1fr;
+  }
+
+  .chart-mode {
+    width: 100%;
   }
 
   .sparkline svg {
