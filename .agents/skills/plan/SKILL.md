@@ -10,20 +10,32 @@ description: 구현 전에 작업 계획을 작성한다. Codex가 범위 조사
 
 ## 사용 시점
 - 기능 추가
-- 버그 수정
-- 리팩터링
-- API 규격 변경
-- 인증, 인프라, 의존성, 데이터베이스 변경
+- 동작 변경
+- high-impact 변경
+- issue 기반 작업
+- 여러 파일이나 여러 계층에 걸친 버그 수정
 - 사용자가 계획을 요청한 작업
 
+작은 문서 수정, 단일 파일 수정, 명확한 단순 수정은 PLAN 없이 진행할 수 있다.
+
 ## 절차
-1. `AGENTS.md`, 요청 영역의 `AGENTS.md`, 관련 rule을 읽는다.
-2. 요청과 관련된 production code와 test를 조사한다.
-3. `/.agents/templates/PLAN.md`를 사용해 요청 영역의 `.agents/plans/<task>.md`를 작성한다.
-4. 목표, 현재 구조, 변경안, 예상 파일, 검증 방법, 위험을 포함한다.
-5. plan-review가 필요하면 plan을 보완한다.
-6. 사용자에게 최종 plan 요약과 plan path를 보여주고 승인을 기다린다.
-7. 사용자가 plan을 확인하고 구현을 승인하면 작업 유형에 맞게 구현한다.
+1. 루트 `AGENTS.md`를 읽고 작업 대상 영역을 판단한다.
+2. 백엔드 작업이면 `back/AGENTS.md`, 프론트엔드 작업이면 `front/AGENTS.md`를 읽는다. 루트 공통 작업이면 루트 `AGENTS.md`를 기준으로 한다.
+3. 관련 rule을 읽는다.
+4. 요청과 관련된 production code와 test를 조사한다.
+5. `/.agents/templates/PLAN.md`를 사용해 요청 영역의 `.agents/plans/<task>.md`를 작성한다.
+6. 목표, 현재 구조, 변경안, 예상 파일, 검증 방법, 위험을 포함한다.
+7. `Plan Review 적용 기준`에 해당하면 `plan-review` skill로 PLAN을 보완한다.
+8. 사용자에게 최종 plan 요약과 plan path를 보여주고 승인을 기다린다.
+9. 사용자가 plan을 확인하고 구현을 승인하면 작업 유형에 맞게 구현한다.
+
+## Plan Review 적용 기준
+다음 작업은 `plan-review` skill로 PLAN을 보완한다.
+
+- high-impact 변경
+- issue 기반 작업
+- 사용자가 계획 검토를 요청한 작업
+- PLAN 작성 중 요구사항, API 영향, UI 흐름, 데이터 정합성, security 위험이 애매한 작업
 
 ## 작성 방식
 - 계획은 기본적으로 한글로 작성한다.

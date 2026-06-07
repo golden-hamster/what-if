@@ -16,25 +16,27 @@ description: 기존 GitHub issue를 읽고 작업 시작 준비를 한다. Codex
 - 현재 repository에 GitHub remote가 있어야 한다. 없으면 사용자가 issue URL을 제공해야 한다.
 
 ## 절차
-1. `AGENTS.md`, 요청 영역의 `AGENTS.md`, `.agents/skills/branch/SKILL.md`, `.agents/skills/plan/SKILL.md`, `.agents/skills/plan-review/SKILL.md`, 관련 rule을 읽는다.
-2. issue 대상을 해석한다.
-3. GitHub CLI 사용 가능 여부를 확인한다: `gh --version`, `gh auth status`.
-4. issue를 가져온다.
-5. issue context를 추출한다.
+1. 루트 `AGENTS.md`를 읽고 작업 대상 영역을 판단한다.
+2. 백엔드 작업이면 `back/AGENTS.md`, 프론트엔드 작업이면 `front/AGENTS.md`를 읽는다. 루트 공통 작업이면 루트 `AGENTS.md`를 기준으로 한다.
+3. `.agents/skills/branch/SKILL.md`, `.agents/skills/plan/SKILL.md`, `.agents/skills/plan-review/SKILL.md`, 관련 rule을 읽는다.
+4. issue 대상을 해석한다.
+5. GitHub CLI 사용 가능 여부를 확인한다: `gh --version`, `gh auth status`.
+6. issue를 가져온다.
+7. issue context를 추출한다.
    - 목표와 사용자 가치
    - 요구사항과 acceptance criteria
    - label, assignee, milestone, state
    - comment의 중요한 논의
    - 모호한 점, blocker, out-of-scope 항목
-6. 구현 범위, 성공 기준, 제외 범위, 도메인 규칙이 불명확하면 branch 생성이나 plan 작성 전에 사용자에게 1~3개 질문으로 확인한다.
-7. 질문이 필요한 경우 답변 전까지 issue 내용을 임의로 보완하지 않는다.
-8. `branch` skill 기준으로 변경 상태를 확인하고, issue number와 issue title을 사용해 작업 branch 이름을 정한다.
-9. branch 생성이 막히는 변경사항이 있으면 issue-start를 중단하고 사용자 확인을 기다린다.
-10. tracked code를 수정하기 전에 작업 branch를 생성한다.
-11. 계획 전에 관련 코드와 테스트를 조사한다.
-12. `plan` skill과 `/.agents/templates/PLAN.md`를 사용해 요청 영역의 `.agents/plans/issue-<number>.md`를 작성한다.
-13. `plan-review` 관점을 적용해 사용자에게 보여줄 준비가 될 때까지 plan을 갱신한다.
-14. 최종 plan 요약을 보여주고, 구현 전 사용자 승인을 기다린다.
+8. 구현 범위, 성공 기준, 제외 범위, 도메인 규칙이 불명확하면 branch 생성 전에 사용자에게 1~3개 질문으로 확인한다.
+9. 질문이 필요한 경우 답변을 받기 전까지 issue 내용을 임의로 보완하지 않고 branch와 plan을 만들지 않는다.
+10. `branch` skill 기준으로 변경 상태를 확인하고, issue number와 issue title을 사용해 작업 branch 이름을 정한다.
+11. branch 생성이 막히는 변경사항이 있으면 issue-start를 중단하고 사용자 확인을 기다린다.
+12. tracked code를 수정하기 전에 작업 branch를 생성한다.
+13. 계획 전에 관련 코드와 테스트를 조사한다.
+14. `plan` skill과 `/.agents/templates/PLAN.md`를 사용해 요청 영역의 `.agents/plans/issue-<number>.md`를 작성한다.
+15. `plan-review` 관점을 적용해 사용자에게 보여줄 준비가 될 때까지 plan을 갱신한다.
+16. 최종 plan 요약을 보여주고, 구현 전 사용자 승인을 기다린다.
 
 ## Issue 해석 규칙
 - issue body를 primary source of truth로 다룬다.

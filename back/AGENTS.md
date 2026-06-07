@@ -43,19 +43,13 @@ back/
 작업 보고서, 계획서, PR 본문 같은 산출물을 만들 때는 `/.agents/templates/`를 우선 사용한다. 백엔드 작업 산출물은 `back/.agents/plans/`와 `back/.agents/reports/` 아래에 두고 git에 포함하지 않는다.
 
 ## AI 개발 워크플로우
-기본 작업 흐름은 다음을 따른다.
+기본 작업 흐름은 루트 `AGENTS.md`의 `Agent 작업 흐름`을 따른다.
 
-1. 사용자의 요청을 작업 유형으로 분류하고 필요한 skill을 선택한다.
-2. 새 GitHub issue를 작성하거나 생성하는 작업이면 `issue-create` skill을 사용한다.
-3. 기존 GitHub issue 기반 작업이면 `issue-start` skill로 issue를 조회하고 요구사항을 정리한다.
-4. 기능 추가, 버그 수정, high-impact 변경, 사용자가 계획을 요청한 작업은 `plan` skill과 `/.agents/templates/PLAN.md`를 사용해 계획을 작성한다.
-5. high-impact 변경이거나 계획 검토 요청이 있으면 `plan-review` skill로 보완한다.
-6. plan이 필요한 작업은 최종 plan 요약과 plan path를 사용자에게 보여주고 승인을 기다린다.
-7. 사용자가 plan을 확인하고 구현을 승인하면 `AGENTS.md`와 관련 rule을 따라 구현한다.
-8. 테스트 작성 또는 재구성이 필요하면 백엔드 `testing` skill을 적용한다.
-9. 구현과 검증 후 백엔드 `code-review` skill로 변경 diff를 self-review한다.
-10. 구현 작업은 `/.agents/templates/REPORT.md`를 사용해 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 기록한다.
-11. branch 요청은 `branch` skill, commit 요청은 `commit` skill, PR 요청은 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.
+백엔드 작업에서는 추가로 다음을 적용한다.
+
+- 테스트 작성 또는 재구성이 필요하면 `back/.agents/skills/testing` skill을 적용한다.
+- 구현과 검증 후 `back/.agents/skills/code-review` 기준으로 self-review한다.
+- 구현 작업 보고와 API 변경 기록은 이 문서의 `작업 추적` 기준을 따른다.
 
 ## 표준 명령
 Windows:
@@ -108,19 +102,6 @@ cd back
 - mock은 repository나 내부 service보다 외부 시스템, 외부 API, 시간, 랜덤성 같은 경계에 주로 사용한다.
 - 변경한 영역에 맞는 최소 검증 명령을 실행하고 결과를 보고한다.
 
-## 승인 게이트
-다음 변경은 high-impact 변경으로 취급한다. 구현 전에 plan-review를 거치고 사용자 승인을 받는다.
-
-- 데이터베이스 스키마 변경
-- 의존성 추가
-- public API 규격 변경
-- 인증 또는 권한 로직 변경
-- 인프라 또는 배포 설정 변경
-- 여러 모듈에 영향을 주는 큰 리팩터링
-
-일반 작업도 편집 전에 변경 범위와 검증 방법을 짧게 밝힌다.
-작은 문서 수정이나 단일 파일 수정은 별도 plan 없이 편집 전 scope 공유로 진행할 수 있다.
-
 ## 작업 추적
 구현 작업 보고서는 `back/.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
 같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
@@ -138,6 +119,3 @@ Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요
 3. 구현 작업은 백엔드 `code-review` skill 기준으로 self-review한다.
 4. 구현 작업이면 같은 작업 단위의 REPORT를 갱신한다.
 5. 무엇을 변경했고 어떤 검증을 실행했는지 보고한다.
-6. branch 생성 또는 전환이 요청되면 `branch` skill을 따른다.
-7. commit이 요청되면 `commit` skill을 따른다.
-8. PR이 요청되면 `pull-request` skill과 `/.agents/templates/PR.md`를 따른다.
