@@ -43,13 +43,52 @@ back/
 작업 보고서, 계획서, PR 본문 같은 산출물을 만들 때는 `/.agents/templates/`를 우선 사용한다. 백엔드 작업 산출물은 `back/.agents/plans/`와 `back/.agents/reports/` 아래에 두고 git에 포함하지 않는다.
 
 ## AI 개발 워크플로우
-기본 작업 흐름은 루트 `AGENTS.md`의 `Agent 작업 흐름`을 따른다.
+issue, branch, commit, PR 작업은 루트 `AGENTS.md`의 공통 workflow를 따른다.
 
-백엔드 작업에서는 추가로 다음을 적용한다.
+구현 작업은 기본적으로 다음 순서로 진행한다.
 
-- 테스트 작성 또는 재구성이 필요하면 `back/.agents/skills/testing` skill을 적용한다.
-- 구현과 검증 후 `back/.agents/skills/code-review` 기준으로 self-review한다.
-- 구현 작업 보고와 API 변경 기록은 이 문서의 `작업 추적` 기준을 따른다.
+1. 요청과 issue를 확인한다.
+   - 루트 `AGENTS.md`, `back/AGENTS.md`, 관련 rule과 skill을 읽는다.
+   - issue 기반 작업이면 issue 본문과 comment를 확인한다.
+   - 구현 범위, 성공 기준, 제외 범위, 도메인 규칙이 불명확하면 branch 생성 전에 사용자에게 질문한다.
+2. 작업 branch를 준비한다.
+   - issue, branch 작업은 루트 공통 workflow와 `/.agents/skills/branch`를 따른다.
+   - 작업과 무관한 변경이 있으면 사용자 확인 전까지 섞지 않는다.
+3. 현재 구조를 조사한다.
+   - 관련 production code, test, migration, 설정 파일을 확인한다.
+   - 기존 API, transaction, persistence, security 동작을 실제 코드 기준으로 파악한다.
+4. PLAN을 작성하고 승인을 기다린다.
+   - 기능 추가, 동작 변경, high-impact 변경, issue 기반 작업, 사용자가 계획을 요청한 작업은 `/.agents/skills/plan`을 사용한다.
+   - `/.agents/skills/plan-review` 기준으로 PLAN을 검토한다.
+   - 사용자에게 PLAN 요약과 path를 보여주고, 승인 전에는 구현하지 않는다.
+5. 구현한다.
+   - 승인된 범위 안에서 관련 rule과 skill을 따른다.
+   - 테스트 작성 또는 재구성이 필요하면 `back/.agents/skills/testing`을 적용한다.
+   - 기능 변경과 버그 수정은 가능한 한 Red -> Green -> Refactor 흐름을 따른다.
+6. 검증한다.
+   - 변경 영역에 가장 가까운 Gradle test 또는 build 명령을 실행한다.
+   - 실패하면 원인을 수정하고 필요한 검증을 다시 실행한다.
+7. self-review한다.
+   - 구현과 검증 후 `back/.agents/skills/code-review` 기준으로 diff를 검토한다.
+   - 발견한 문제는 현재 범위 안에서 수정하거나, 범위를 넘으면 사용자에게 보고한다.
+8. REPORT를 갱신한다.
+   - 구현 작업은 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 남긴다.
+   - 같은 작업 단위의 후속 요청은 기존 REPORT를 계속 갱신한다.
+   - API를 추가, 변경, 삭제하면 최종 API 규격을 함께 남긴다.
+9. 완료를 보고한다.
+   - 변경 내용, 실행한 검증, self-review 결과, REPORT path를 짧게 보고한다.
+
+작은 문서 수정, 단일 파일 수정, 명확한 단순 수정은 별도 PLAN 없이 변경 범위와 검증 방법을 짧게 공유하고 진행할 수 있다.
+
+## High-Impact 기준
+다음 변경은 high-impact 변경으로 취급한다.
+
+- 데이터베이스 스키마 변경
+- 의존성 추가
+- public API 규격 변경
+- 인증 또는 권한 로직 변경
+- 인프라 또는 배포 설정 변경
+- 여러 모듈에 영향을 주는 큰 리팩터링
 
 ## 표준 명령
 Windows:
