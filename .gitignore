@@ -263,7 +263,7 @@ front/.agents/reports/*
 !back/.agents/plans/.gitkeep
 !back/.agents/reports/.gitkeep
 # Personal planning artifacts
-/goals/
+/temp/
 
 # Local market data
 /data/
