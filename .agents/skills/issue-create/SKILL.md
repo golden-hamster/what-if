@@ -13,10 +13,24 @@ description: 사용자의 요구사항을 GitHub issue 제목과 본문으로 �
 - 이슈 하나에는 하나의 구현 단위만 담는다.
 - 이번 범위와 제외 범위를 분리한다.
 - 후속 작업은 본문 `참고 사항`에 명확히 남긴다.
-- label, assignee, milestone, project는 사용자가 명시적으로 요청한 경우에만 설정한다.
+- label은 아래 기준으로 적절히 설정한다. assignee, milestone, project는 사용자가 명시적으로 요청한 경우에만 설정한다.
 - 실제 GitHub issue 생성은 사용자가 "생성해줘", "이슈 만들어줘"처럼 명시적으로 요청한 경우에만 실행한다.
 - 모호한 요구사항을 임의로 채우지 않는다. 작업 범위, 성공 기준, 제외 범위, 도메인 규칙이 불명확하면 이슈 작성 또는 생성 전에 사용자에게 물어본다.
 - 질문은 한 번에 1~3개만 하고, 답변이 필요한 이유를 짧게 설명한다.
+
+## Label 기준
+사용 가능한 label은 `BE`, `FE`, `FEAT`, `REFACTOR`, `BUG`, `CHORE`, `DOCS`, `PERF`, `FIX`다. 여러 개를 함께 사용할 수 있다.
+
+- 백엔드 작업: `BE`
+- 프론트엔드 작업: `FE`
+- 새 기능: `FEAT`
+- 리팩터링: `REFACTOR`
+- 버그 또는 장애 발생 이슈: `BUG`
+- 버그 또는 장애 해결 작업: `FIX`
+- 설정, 정리, 의존성, 빌드 등 기능 외 작업: `CHORE`
+- 문서 작업: `DOCS`
+- 성능 개선: `PERF`
+- 영역과 성격 label을 함께 붙인다. 예: 백엔드 기능은 `BE`, `FEAT`; 프론트 버그 발생 이슈는 `FE`, `BUG`; 장애 해결 작업은 관련 영역 label과 `FIX`
 
 ## 본문 형식
 항상 아래 구조를 사용한다.
@@ -54,7 +68,7 @@ description: 사용자의 요구사항을 GitHub issue 제목과 본문으로 �
 ## 생성 절차
 1. `git remote -v`로 GitHub remote를 확인한다.
 2. `gh auth status`로 인증 상태를 확인한다.
-3. `gh issue create --title "<title>" --body "<body>"`를 실행한다.
+3. label 기준에 맞춰 `gh issue create --title "<title>" --body "<body>" --label <label>`를 실행한다.
 4. 생성 후 issue number, title, URL을 보고한다.
 5. 다음 작업을 바로 시작할 수 있도록 `branch` skill 형식에 맞는 branch name 후보를 함께 제안한다.
 
@@ -66,4 +80,5 @@ description: 사용자의 요구사항을 GitHub issue 제목과 본문으로 �
 ## 출력 기준
 - 이슈 초안만 작성한 경우: 제목과 본문만 간결하게 보여준다.
 - 실제 생성한 경우: issue number, title, URL, `branch` skill 형식에 맞는 다음 branch name 후보를 보고한다.
+- 실제 생성한 경우: 적용한 label도 함께 보고한다.
 - 검증 결과나 구현 계획은 issue 본문에 넣지 않는다.

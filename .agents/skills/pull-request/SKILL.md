@@ -24,7 +24,8 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 6. `/.agents/templates/PR.md`를 기준으로 PR body를 작성한다.
 7. branch가 remote에 없으면 push한다.
 8. 사용자가 PR 생성을 요청하면 `gh pr create`를 사용한다.
-9. 생성된 PR URL, draft 여부, base/head branch, 검증 결과를 사용자에게 보고한다.
+9. label 기준에 맞춰 PR label을 적용한다.
+10. 생성된 PR URL, draft 여부, base/head branch, label, 검증 결과를 사용자에게 보고한다.
 
 ## PR Title
 - PR title은 전체 issue 또는 branch의 대표 성격을 따른다.
@@ -44,6 +45,22 @@ description: 구현과 commit 이후 GitHub Pull Request를 준비하거나 생�
 ## Issue 연결
 - PR이 issue를 완료하면 body의 마지막 섹션인 `참고`에 `Closes #<issue-number>`를 남긴다.
 - 관련만 있고 자동 종료하면 안 되는 경우 `참고`에 `Refs #<issue-number>`를 사용한다.
+
+## Label 기준
+사용 가능한 label은 `BE`, `FE`, `FEAT`, `REFACTOR`, `BUG`, `CHORE`, `DOCS`, `PERF`, `FIX`다. 여러 개를 함께 사용할 수 있다.
+
+- 백엔드 변경: `BE`
+- 프론트엔드 변경: `FE`
+- 새 기능 구현: `FEAT`
+- 리팩터링: `REFACTOR`
+- 버그 또는 장애 발생을 보고하는 PR은 만들지 않는다. 실제 수정 PR에는 `FIX`를 사용한다.
+- 버그 또는 장애 해결 작업: `FIX`
+- 설정, 정리, 의존성, 빌드 등 기능 외 변경: `CHORE`
+- 문서 변경: `DOCS`
+- 성능 개선: `PERF`
+- 영역과 변경 성격 label을 함께 붙인다. 예: 백엔드 기능 PR은 `BE`, `FEAT`; 프론트 수정 PR은 `FE`, `FIX`; 문서 PR은 `DOCS`
+
+PR 생성 시 label을 바로 지정할 수 없거나 누락되면 생성 후 `gh pr edit <number-or-url> --add-label <label>`로 적용한다.
 
 ## Draft / Ready 기준
 - 검증이 끝났고 사용자가 ready PR을 요청하면 ready PR로 만든다.
