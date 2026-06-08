@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationStreamResponse;
 import com.goldenhamster.whatif.exception.SimulationPlaybackSessionNotFoundException;
 import java.io.IOException;
 import java.util.Optional;
@@ -20,11 +21,11 @@ public class SimulationStreamService {
     private static final long STREAM_INTERVAL_MILLIS = 1_000L;
 
     private final TaskExecutor taskExecutor;
-    private final SimulationProgressService simulationProgressService;
+    private final SimulationTickService simulationTickService;
     private final ConcurrentMap<Long, SimulationStreamSession> sessions = new ConcurrentHashMap<>();
 
     public SseEmitter streamMySimulation(Long userId) {
-        simulationProgressService.ensureSimulationExists(userId);
+        simulationTickService.ensureSimulationExists(userId);
 
         SseEmitter emitter = new SseEmitter(NEVER_TIMEOUT);
         SimulationStreamSession session = new SimulationStreamSession(userId, emitter);
@@ -36,7 +37,7 @@ public class SimulationStreamService {
 
     public void changePlaybackSpeed(Long userId, int speed) {
         SimulationPlaybackSpeed.validate(speed);
-        simulationProgressService.ensureSimulationExists(userId);
+        simulationTickService.ensureSimulationExists(userId);
 
         SimulationStreamSession session = sessions.get(userId);
         if (session == null || !session.isRunning()) {
@@ -68,26 +69,27 @@ public class SimulationStreamService {
     private void run(SimulationStreamSession session) {
         try {
             while (isCurrentAndRunning(session)) {
-                Optional<SimulationStreamBatch> optionalBatch = simulationProgressService.prepareNextBatch(
+                Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(
                         session.getUserId(),
                         session.getSpeed()
                 );
-                if (optionalBatch.isEmpty()) {
+                if (optionalTickResult.isEmpty()) {
                     completeCurrent(session);
                     return;
                 }
 
-                SimulationStreamBatch batch = optionalBatch.get();
+                SimulationTickResult tickResult = optionalTickResult.get();
                 if (!isCurrentAndRunning(session)) {
                     return;
                 }
 
-                send(session, batch);
+                // SSE 전송 성공 후에만 사용자가 확인한 시뮬레이션 시간으로 갱신한다.
+                send(session, tickResult);
                 if (!isCurrentAndRunning(session)) {
                     return;
                 }
 
-                simulationProgressService.updateCurrentTime(session.getUserId(), batch.lastOpenTime());
+                simulationTickService.completeTick(session.getUserId(), tickResult.lastOpenTime());
                 if (!sleepUntilNextTick()) {
                     session.stop();
                 }
@@ -100,12 +102,18 @@ public class SimulationStreamService {
         }
     }
 
-    private void send(SimulationStreamSession session, SimulationStreamBatch batch) {
+    private void send(SimulationStreamSession session, SimulationTickResult tickResult) {
+        SimulationStreamResponse response = SimulationStreamResponse.of(
+                tickResult.timeframe(),
+                tickResult.speed(),
+                tickResult.firstSequence(),
+                tickResult.candles()
+        );
         try {
             session.getEmitter().send(
                     SseEmitter.event()
                             .name("candles")
-                            .data(ApiResponse.ok(batch.response()), MediaType.APPLICATION_JSON)
+                            .data(ApiResponse.ok(response), MediaType.APPLICATION_JSON)
             );
         } catch (IOException | IllegalStateException exception) {
             session.stop();
