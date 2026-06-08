@@ -2,6 +2,7 @@ package com.goldenhamster.whatif.controller;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -227,6 +228,69 @@ class SimulationApiE2ETest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(409))
                 .andExpect(jsonPath("$.message").value("이미 생성된 시뮬레이션이 있습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void token이_없으면_simulation_stream에_연결할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/simulations/me/stream")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void token이_없으면_simulation_배속을_변경할_수_없다() throws Exception {
+        mockMvc.perform(patch("/api/simulations/me/playback-speed")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"speed\":5}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 지원하지_않는_배속이면_400을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "?댁궘");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(patch("/api/simulations/me/playback-speed")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"speed\":2}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 배속입니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 활성_stream이_없으면_배속_변경은_409를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "?댁궘");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(patch("/api/simulations/me/playback-speed")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"speed\":5}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션 스트림이 없습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
