@@ -1,6 +1,5 @@
 package com.goldenhamster.whatif.service;
 
-import com.goldenhamster.whatif.dto.simulation.response.SimulationStreamResponse;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
@@ -15,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class SimulationProgressService {
+public class SimulationTickService {
 
     private static final String BASE_TIMEFRAME = "1m";
 
@@ -28,12 +27,13 @@ public class SimulationProgressService {
         }
     }
 
-    public Optional<SimulationStreamBatch> prepareNextBatch(Long userId, int speed) {
+    public Optional<SimulationTickResult> prepareNextTick(Long userId, int speed) {
         SimulationPlaybackSpeed.validate(speed);
 
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
         String assetSymbol = simulation.getAsset().getSymbol();
+        // 한 tick에서는 current_time 이후 candle을 배속 개수만큼 준비한다.
         List<Candle> candles = candleQueryService.getNextCandlesAfter(
                 assetSymbol,
                 BASE_TIMEFRAME,
@@ -44,22 +44,24 @@ public class SimulationProgressService {
             return Optional.empty();
         }
 
+        // sequence는 실제 과거 시각 대신 프론트에 내려주는 candle 번호다.
         int firstSequence = getNextSequence(simulation, assetSymbol);
         Candle lastCandle = candles.get(candles.size() - 1);
-        SimulationStreamResponse response = SimulationStreamResponse.of(
+        return Optional.of(new SimulationTickResult(
                 BASE_TIMEFRAME,
                 speed,
                 firstSequence,
-                candles
-        );
-        return Optional.of(new SimulationStreamBatch(response, lastCandle.getOpenTime()));
+                candles,
+                lastCandle.getOpenTime()
+        ));
     }
 
     @Transactional
-    public void updateCurrentTime(Long userId, LocalDateTime currentTime) {
+    public void completeTick(Long userId, LocalDateTime lastOpenTime) {
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
-        simulation.advanceTo(currentTime);
+        // 이번 tick에서 마지막으로 공개한 candle 시각을 checkpoint로 기록한다.
+        simulation.advanceTo(lastOpenTime);
     }
 
     private int getNextSequence(Simulation simulation, String assetSymbol) {
