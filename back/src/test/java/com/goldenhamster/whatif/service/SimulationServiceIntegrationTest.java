@@ -68,11 +68,9 @@ class SimulationServiceIntegrationTest {
         assertThat(simulation.getAsset().getSymbol()).isEqualTo("BTC");
         assertThat(simulation.getStartTime()).isBetween(start, start.plusMinutes(10));
         assertThat(simulation.getCurrentTime()).isEqualTo(simulation.getStartTime());
-        assertThat(simulation.getSpeed()).isEqualTo(1);
         assertThat(simulation.getStatus()).isEqualTo(SimulationStatus.ACTIVE);
         assertThat(simulation.getInitialAsset()).isEqualByComparingTo("100000.00000000");
         assertThat(response.assetSymbol()).isEqualTo("BTC");
-        assertThat(response.speed()).isEqualTo(1);
         assertThat(response.status()).isEqualTo(SimulationStatus.ACTIVE);
         assertThat(response.initialAsset()).isEqualByComparingTo("100000.00000000");
     }
@@ -90,7 +88,6 @@ class SimulationServiceIntegrationTest {
 
         assertThat(response.simulationId()).isEqualTo(created.simulationId());
         assertThat(response.assetSymbol()).isEqualTo("BTC");
-        assertThat(response.speed()).isEqualTo(1);
         assertThat(response.status()).isEqualTo(SimulationStatus.ACTIVE);
         assertThat(response.initialAsset()).isEqualByComparingTo("100000.00000000");
     }

@@ -43,9 +43,6 @@ public class Simulation extends BaseEntity {
     @Column(name = "`current_time`", nullable = false)
     private LocalDateTime currentTime;
 
-    @Column(nullable = false)
-    private int speed;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private SimulationStatus status;
@@ -68,7 +65,6 @@ public class Simulation extends BaseEntity {
             Asset asset,
             LocalDateTime startTime,
             LocalDateTime currentTime,
-            int speed,
             SimulationStatus status,
             BigDecimal initialAsset
     ) {
@@ -76,7 +72,6 @@ public class Simulation extends BaseEntity {
         this.asset = asset;
         this.startTime = startTime;
         this.currentTime = currentTime;
-        this.speed = speed;
         this.status = status;
         this.initialAsset = initialAsset;
     }
@@ -87,9 +82,12 @@ public class Simulation extends BaseEntity {
                 asset,
                 startTime,
                 startTime,
-                1,
                 SimulationStatus.ACTIVE,
                 initialAsset
         );
+    }
+
+    public void advanceTo(LocalDateTime currentTime) {
+        this.currentTime = currentTime;
     }
 }
