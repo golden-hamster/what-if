@@ -38,6 +38,20 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             Pageable pageable
     );
 
+    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanOrderByOpenTimeAsc(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime openTime,
+            Pageable pageable
+    );
+
+    long countByAssetSymbolAndTimeframeAndOpenTimeBetween(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime startTime,
+            LocalDateTime endTime
+    );
+
     @Query("""
             select c.openTime
             from Candle c

@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 public record SimulationResponse(
         Long simulationId,
         String assetSymbol,
-        int speed,
         SimulationStatus status,
         BigDecimal initialAsset
 ) {
@@ -16,7 +15,6 @@ public record SimulationResponse(
         return new SimulationResponse(
                 simulation.getId(),
                 simulation.getAsset().getSymbol(),
-                simulation.getSpeed(),
                 simulation.getStatus(),
                 simulation.getInitialAsset()
         );

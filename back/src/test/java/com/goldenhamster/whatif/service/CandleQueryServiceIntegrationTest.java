@@ -87,6 +87,48 @@ class CandleQueryServiceIntegrationTest {
                 .containsExactly(start, start.plusMinutes(1), start.plusMinutes(2));
     }
 
+    @Test
+    void current_time_이후의_candle을_오름차순으로_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
+                price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
+                price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
+
+        List<Candle> candles = candleQueryService.getNextCandlesAfter(
+                "BTC",
+                "1m",
+                start,
+                2
+        );
+
+        assertThat(candles).hasSize(2);
+        assertThat(candles).extracting(Candle::getOpenTime)
+                .containsExactly(start.plusMinutes(1), start.plusMinutes(2));
+    }
+
+    @Test
+    void open_time_범위의_candle_개수를_계산한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
+                price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
+
+        long count = candleQueryService.countCandlesBetween(
+                "BTC",
+                "1m",
+                start,
+                start.plusMinutes(1)
+        );
+
+        assertThat(count).isEqualTo(2);
+    }
+
     private BigDecimal price(String value) {
         return new BigDecimal(value);
     }

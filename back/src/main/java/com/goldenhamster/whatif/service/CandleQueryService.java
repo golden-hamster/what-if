@@ -47,6 +47,34 @@ public class CandleQueryService {
         return sortedCandles;
     }
 
+    public List<Candle> getNextCandlesAfter(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime currentTime,
+            int limit
+    ) {
+        return candleRepository.findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanOrderByOpenTimeAsc(
+                assetSymbol,
+                timeframe,
+                currentTime,
+                PageRequest.of(0, limit)
+        );
+    }
+
+    public long countCandlesBetween(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime startTime,
+            LocalDateTime endTime
+    ) {
+        return candleRepository.countByAssetSymbolAndTimeframeAndOpenTimeBetween(
+                assetSymbol,
+                timeframe,
+                startTime,
+                endTime
+        );
+    }
+
     public Optional<CandleTimeRange> getTimeRange(String assetSymbol, String timeframe) {
         Optional<Candle> firstCandle = candleRepository.findFirstByAssetSymbolAndTimeframeOrderByOpenTimeAsc(
                 assetSymbol,
