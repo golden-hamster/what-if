@@ -19,6 +19,8 @@ public class SimulationStreamService {
 
     private static final long NEVER_TIMEOUT = 0L;
     private static final long STREAM_INTERVAL_MILLIS = 1_000L;
+    private static final String CONNECTED_EVENT_NAME = "connected";
+    private static final String CANDLES_EVENT_NAME = "candles";
 
     private final TaskExecutor taskExecutor;
     private final SimulationTickService simulationTickService;
@@ -31,6 +33,11 @@ public class SimulationStreamService {
         SimulationStreamSession session = new SimulationStreamSession(userId, emitter);
         replaceSession(userId, session);
         registerEmitterCallbacks(session);
+        if (!sendConnected(session)) {
+            removeIfCurrent(session);
+            return emitter;
+        }
+
         taskExecutor.execute(() -> run(session));
         return emitter;
     }
@@ -121,11 +128,26 @@ public class SimulationStreamService {
         try {
             session.getEmitter().send(
                     SseEmitter.event()
-                            .name("candles")
+                            .name(CANDLES_EVENT_NAME)
                             .data(ApiResponse.ok(response), MediaType.APPLICATION_JSON)
             );
         } catch (IOException | IllegalStateException exception) {
             session.stop();
+        }
+    }
+
+    private boolean sendConnected(SimulationStreamSession session) {
+        try {
+            session.getEmitter().send(
+                    SseEmitter.event()
+                            .name(CONNECTED_EVENT_NAME)
+                            .data(ApiResponse.ok(null), MediaType.APPLICATION_JSON)
+            );
+            return true;
+        } catch (IOException | IllegalStateException exception) {
+            session.stop();
+            session.getEmitter().completeWithError(exception);
+            return false;
         }
     }
 
