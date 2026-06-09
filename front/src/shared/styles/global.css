@@ -360,8 +360,9 @@ h2 {
 
 .market-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+  margin-top: 16px;
 }
 
 .metric-tile {
@@ -406,12 +407,44 @@ dt {
 
 .chart-toolbar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-top: 16px;
 }
 
 .chart-mode {
   width: 220px;
+}
+
+.speed-control {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: 4px;
+  min-width: 244px;
+  padding: 4px;
+  border: 1px solid #2b3139;
+  border-radius: 8px;
+  background: #0b0e11;
+}
+
+.speed-control button {
+  min-height: 38px;
+  border-radius: 6px;
+  color: #929aa5;
+  background: transparent;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.speed-control button[aria-pressed='true'] {
+  color: #181a20;
+  background: #fcd535;
+}
+
+.stream-feedback {
+  margin-top: 16px;
 }
 
 .candle-chart {
@@ -647,7 +680,8 @@ dt {
     grid-template-columns: 1fr;
   }
 
-  .chart-mode {
+  .chart-mode,
+  .speed-control {
     width: 100%;
   }
 

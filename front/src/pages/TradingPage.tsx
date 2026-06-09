@@ -1,16 +1,22 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
+  changeMySimulationPlaybackSpeed,
+  connectMySimulationStream,
   getMySimulationCandles,
   mySimulationCandlesQueryKey,
 } from '../shared/api/simulationApi'
 import type { SimulationCandleResponse } from '../shared/api/simulationApi'
+import { ApiError } from '../shared/api/httpClient'
 import { useAuth } from '../shared/auth/useAuth'
 
 const candleLimit = 100
 const timeframe = '1m'
+const playbackSpeeds = [1, 5, 10, 30] as const
+
 type ChartMode = 'candle' | 'line'
+type StreamStatus = 'closed' | 'connecting' | 'error' | 'idle' | 'live' | 'retrying'
 
 const priceFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
@@ -31,16 +37,87 @@ export function TradingPage() {
   const { simulationId } = useParams()
   const { user } = useAuth()
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
+  const [streamCandles, setStreamCandles] = useState<SimulationCandleResponse[]>([])
+  const [streamError, setStreamError] = useState<string | null>(null)
+  const [streamRequestKey, setStreamRequestKey] = useState(0)
+  const [streamSpeed, setStreamSpeed] = useState<number>(1)
+  const [streamStatus, setStreamStatus] = useState<StreamStatus>('idle')
+  const [lastStreamTimeframe, setLastStreamTimeframe] = useState<string | null>(null)
+
   const candlesQuery = useQuery({
     queryFn: () => getMySimulationCandles({ limit: candleLimit, timeframe }),
     queryKey: mySimulationCandlesQueryKey({ limit: candleLimit, timeframe }),
     retry: false,
   })
 
-  const candles = candlesQuery.data?.candles ?? []
+  const speedMutation = useMutation<void, Error, number>({
+    mutationFn: changeMySimulationPlaybackSpeed,
+    onSuccess: (_, speed) => {
+      setStreamSpeed(speed)
+    },
+  })
+
+  useEffect(() => {
+    if (candlesQuery.status !== 'success') {
+      return
+    }
+
+    const controller = new AbortController()
+
+    void connectMySimulationStream({
+      onClose: () => {
+        setStreamStatus('closed')
+      },
+      onError: (error) => {
+        setStreamError(getErrorMessage(error))
+        setStreamStatus('retrying')
+      },
+      onMessage: (response) => {
+        setStreamError(null)
+        setStreamSpeed(response.speed)
+        setStreamStatus('live')
+        setLastStreamTimeframe(response.timeframe)
+        setStreamCandles((currentCandles) =>
+          mergeCandles(currentCandles, response.candles).slice(-candleLimit),
+        )
+      },
+      onOpen: () => {
+        setStreamError(null)
+        setStreamStatus('live')
+      },
+      signal: controller.signal,
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setStreamError(getErrorMessage(error))
+        setStreamStatus('error')
+      }
+    })
+
+    return () => {
+      controller.abort()
+    }
+  }, [candlesQuery.status, streamRequestKey])
+
+  const candles = mergeCandles(candlesQuery.data?.candles ?? [], streamCandles).slice(-candleLimit)
   const summary = getCandleSummary(candles)
-  const recentCandles = candles.slice(-12).toReversed()
-  const status = getQueryStatus(candlesQuery.status, candles.length)
+  const recentCandles = [...candles.slice(-12)].reverse()
+  const effectiveStreamStatus =
+    candlesQuery.status === 'success' && streamStatus === 'idle' ? 'connecting' : streamStatus
+  const marketStatus = getMarketStatus(candlesQuery.status, effectiveStreamStatus, candles.length)
+  const speedErrorMessage = getNullableErrorMessage(speedMutation.error)
+  const isSpeedControlDisabled = effectiveStreamStatus !== 'live' || speedMutation.isPending
+  const currentTimeframe = lastStreamTimeframe ?? candlesQuery.data?.timeframe ?? timeframe
+
+  function handleSpeedChange(speed: number) {
+    speedMutation.reset()
+    speedMutation.mutate(speed)
+  }
+
+  function handleReconnect() {
+    setStreamError(null)
+    setStreamStatus('connecting')
+    setStreamRequestKey((currentKey) => currentKey + 1)
+  }
 
   return (
     <main className="app-shell">
@@ -61,7 +138,7 @@ export function TradingPage() {
             onClick={() => void candlesQuery.refetch()}
             type="button"
           >
-            새로고침
+            캔들 새로고침
           </button>
           <Link className="secondary-action" to="/simulation">
             진입 화면
@@ -74,10 +151,10 @@ export function TradingPage() {
           <div className="panel-header">
             <div>
               <span className="label">Market</span>
-              <h2>BTCUSDT {candlesQuery.data?.timeframe ?? timeframe}</h2>
+              <h2>BTCUSDT {currentTimeframe}</h2>
             </div>
-            <span className="status-pill" data-tone={status.tone}>
-              {status.label}
+            <span className="status-pill" data-tone={marketStatus.tone}>
+              {marketStatus.label}
             </span>
           </div>
 
@@ -97,10 +174,10 @@ export function TradingPage() {
               <strong>{formatPrice(summary.highPrice)}</strong>
               <small>Low {formatPrice(summary.lowPrice)}</small>
             </div>
-            <div className="metric-tile">
-              <span>Volume</span>
-              <strong>{formatVolume(summary.totalVolume)}</strong>
-              <small>{candles.length} candles</small>
+            <div className="metric-tile" data-tone="accent">
+              <span>Playback</span>
+              <strong>{streamSpeed}x</strong>
+              <small>{effectiveStreamStatus === 'live' ? 'Streaming' : marketStatus.label}</small>
             </div>
           </div>
 
@@ -116,6 +193,16 @@ export function TradingPage() {
                 type="button"
               >
                 다시 시도
+              </button>
+            </div>
+          ) : null}
+
+          {streamError !== null ? (
+            <div className="feedback-panel stream-feedback" role="alert">
+              <strong>시뮬레이션 스트림 상태를 확인해 주세요.</strong>
+              <p>{streamError}</p>
+              <button className="secondary-action" onClick={handleReconnect} type="button">
+                스트림 다시 연결
               </button>
             </div>
           ) : null}
@@ -148,7 +235,25 @@ export function TradingPage() {
                     Line
                   </button>
                 </div>
+
+                <div className="speed-control" aria-label="Playback speed">
+                  {playbackSpeeds.map((speed) => (
+                    <button
+                      aria-pressed={streamSpeed === speed}
+                      disabled={isSpeedControlDisabled}
+                      key={speed}
+                      onClick={() => handleSpeedChange(speed)}
+                      type="button"
+                    >
+                      {speed}x
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {speedErrorMessage !== null ? (
+                <p className="error-message">{speedErrorMessage}</p>
+              ) : null}
 
               <div
                 className="candle-chart"
@@ -239,11 +344,15 @@ export function TradingPage() {
             </div>
             <div>
               <dt>Timeframe</dt>
-              <dd>{candlesQuery.data?.timeframe ?? timeframe}</dd>
+              <dd>{currentTimeframe}</dd>
             </div>
             <div>
-              <dt>Limit</dt>
-              <dd>{candleLimit}</dd>
+              <dt>Connection</dt>
+              <dd>{marketStatus.label}</dd>
+            </div>
+            <div>
+              <dt>Playback</dt>
+              <dd>{streamSpeed}x</dd>
             </div>
             <div>
               <dt>Candles</dt>
@@ -293,6 +402,25 @@ interface CandlestickElement {
   wickX: number
   width: number
   x: number
+}
+
+function mergeCandles(
+  currentCandles: SimulationCandleResponse[],
+  nextCandles: SimulationCandleResponse[],
+): SimulationCandleResponse[] {
+  const candlesBySequence = new Map<number, SimulationCandleResponse>()
+
+  for (const candle of currentCandles) {
+    candlesBySequence.set(candle.sequence, candle)
+  }
+
+  for (const candle of nextCandles) {
+    candlesBySequence.set(candle.sequence, candle)
+  }
+
+  return Array.from(candlesBySequence.values()).sort(
+    (left, right) => left.sequence - right.sequence,
+  )
 }
 
 function getCandleSummary(candles: SimulationCandleResponse[]): CandleSummary {
@@ -429,23 +557,36 @@ function getPriceY(
   return height - padding - ratio * (height - padding * 2)
 }
 
-function getQueryStatus(
-  status: 'error' | 'pending' | 'success',
+function getMarketStatus(
+  queryStatus: 'error' | 'pending' | 'success',
+  streamStatus: StreamStatus,
   candleCount: number,
 ): { label: string; tone: 'negative' | 'neutral' | 'positive' } {
-  if (status === 'pending') {
+  if (queryStatus === 'pending') {
     return { label: 'Loading', tone: 'neutral' }
   }
 
-  if (status === 'error') {
+  if (queryStatus === 'error' || streamStatus === 'error') {
     return { label: 'Error', tone: 'negative' }
+  }
+
+  if (streamStatus === 'connecting') {
+    return { label: 'Connecting', tone: 'neutral' }
+  }
+
+  if (streamStatus === 'retrying') {
+    return { label: 'Reconnecting', tone: 'neutral' }
+  }
+
+  if (streamStatus === 'closed') {
+    return { label: 'Paused', tone: 'neutral' }
   }
 
   if (candleCount === 0) {
     return { label: 'Empty', tone: 'neutral' }
   }
 
-  return { label: 'Ready', tone: 'positive' }
+  return { label: 'Live', tone: 'positive' }
 }
 
 function formatPrice(value: number | string | null): string {
@@ -462,8 +603,24 @@ function formatPercent(value: number | null): string {
   return value === null ? '-' : `${percentFormatter.format(value)}%`
 }
 
-function getErrorMessage(error: Error): string {
-  return error.message || '요청을 처리하지 못했습니다.'
+function getNullableErrorMessage(error: unknown): string | null {
+  return error === null ? null : getErrorMessage(error)
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message
+  }
+
+  if (error instanceof Error) {
+    return error.message
+  }
+
+  if (typeof error === 'string' && error.length > 0) {
+    return error
+  }
+
+  return '요청을 처리하지 못했습니다.'
 }
 
 function toNullableNumber(value: number | string | null): number | null {
