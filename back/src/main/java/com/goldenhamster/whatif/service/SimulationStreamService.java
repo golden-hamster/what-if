@@ -69,6 +69,14 @@ public class SimulationStreamService {
     private void run(SimulationStreamSession session) {
         try {
             while (isCurrentAndRunning(session)) {
+                long nowMillis = System.currentTimeMillis();
+                if (!session.canAdvance(nowMillis)) {
+                    if (!sleepUntilNextPoll()) {
+                        session.stop();
+                    }
+                    continue;
+                }
+
                 Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(
                         session.getUserId(),
                         session.getSpeed()
@@ -90,7 +98,8 @@ public class SimulationStreamService {
                 }
 
                 simulationTickService.completeTick(session.getUserId(), tickResult.lastOpenTime());
-                if (!sleepUntilNextTick()) {
+                session.markAdvanced(nowMillis);
+                if (!sleepUntilNextPoll()) {
                     session.stop();
                 }
             }
@@ -120,7 +129,7 @@ public class SimulationStreamService {
         }
     }
 
-    private boolean sleepUntilNextTick() {
+    private boolean sleepUntilNextPoll() {
         try {
             Thread.sleep(STREAM_INTERVAL_MILLIS);
             return true;
