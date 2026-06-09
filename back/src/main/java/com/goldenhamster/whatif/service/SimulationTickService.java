@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SimulationTickService {
 
     private static final String BASE_TIMEFRAME = "1m";
+    private static final int CANDLES_PER_TICK = 1;
 
     private final SimulationRepository simulationRepository;
     private final CandleQueryService candleQueryService;
@@ -33,12 +34,12 @@ public class SimulationTickService {
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
         String assetSymbol = simulation.getAsset().getSymbol();
-        // 한 tick에서는 current_time 이후 candle을 배속 개수만큼 준비한다.
+        // tick 한 번은 다음 candle 하나만 공개하고, 배속은 stream loop의 진행 간격으로 처리한다.
         List<Candle> candles = candleQueryService.getNextCandlesAfter(
                 assetSymbol,
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime(),
-                speed
+                CANDLES_PER_TICK
         );
         if (candles.isEmpty()) {
             return Optional.empty();

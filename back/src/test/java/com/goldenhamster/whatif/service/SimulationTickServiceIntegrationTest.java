@@ -48,7 +48,7 @@ class SimulationTickServiceIntegrationTest {
     private SimulationRepository simulationRepository;
 
     @Test
-    void 배속만큼_current_time_이후의_candle을_준비한다() {
+    void tick_한_번에는_current_time_이후의_candle_하나만_준비한다() {
         User user = createUserWithAccount("tick-user-1");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
@@ -72,10 +72,10 @@ class SimulationTickServiceIntegrationTest {
         assertThat(tickResult.timeframe()).isEqualTo("1m");
         assertThat(tickResult.speed()).isEqualTo(5);
         assertThat(tickResult.firstSequence()).isEqualTo(2);
-        assertThat(tickResult.candles()).hasSize(5);
+        assertThat(tickResult.candles()).hasSize(1);
         assertThat(tickResult.candles()).extracting("openPrice")
-                .containsExactly(price("101"), price("102"), price("103"), price("104"), price("105"));
-        assertThat(tickResult.lastOpenTime()).isEqualTo(start.plusMinutes(5));
+                .containsExactly(price("101"));
+        assertThat(tickResult.lastOpenTime()).isEqualTo(start.plusMinutes(1));
         assertThat(simulation.getCurrentTime()).isEqualTo(start);
     }
 
@@ -97,7 +97,7 @@ class SimulationTickServiceIntegrationTest {
 
         simulationTickService.completeTick(user.getId(), tickResult.lastOpenTime());
 
-        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(2));
+        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(1));
     }
 
     @Test
