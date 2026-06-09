@@ -61,6 +61,18 @@ public class CandleQueryService {
         );
     }
 
+    public Optional<Candle> getNextCandleAfter(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime currentTime
+    ) {
+        return candleRepository.findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanOrderByOpenTimeAsc(
+                assetSymbol,
+                timeframe,
+                currentTime
+        );
+    }
+
     public long countCandlesBetween(
             String assetSymbol,
             String timeframe,
