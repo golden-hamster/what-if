@@ -119,8 +119,51 @@ class SimulationTickServiceIntegrationTest {
     }
 
     @Test
-    void 지원하지_않는_배속이면_예외가_발생한다() {
+    void stream_clock_snapshot은_current_time과_다음_candle_openTime을_반환한다() {
         User user = createUserWithAccount("tick-user-4");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100");
+        saveCandle(asset, start.plusMinutes(1), "101");
+        saveCandle(asset, start.plusMinutes(2), "102");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        ));
+
+        SimulationStreamClockSnapshot snapshot = simulationTickService.getStreamClockSnapshot(user.getId());
+
+        assertThat(snapshot.currentTime()).isEqualTo(start);
+        assertThat(snapshot.nextCandleOpenTime()).contains(start.plusMinutes(1));
+    }
+
+    @Test
+    void tick_완료_후_다음_candle_openTime을_조회한다() {
+        User user = createUserWithAccount("tick-user-5");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100");
+        saveCandle(asset, start.plusMinutes(1), "101");
+        saveCandle(asset, start.plusMinutes(2), "102");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        ));
+        SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId(), 5).orElseThrow();
+        simulationTickService.completeTick(user.getId(), tickResult.lastOpenTime());
+
+        Optional<LocalDateTime> nextCandleOpenTime = simulationTickService.getNextCandleOpenTime(user.getId());
+
+        assertThat(nextCandleOpenTime).contains(start.plusMinutes(2));
+    }
+
+    @Test
+    void 지원하지_않는_배속이면_예외가_발생한다() {
+        User user = createUserWithAccount("tick-user-6");
 
         assertThatThrownBy(() -> simulationTickService.prepareNextTick(user.getId(), 2))
                 .isInstanceOf(InvalidSimulationPlaybackSpeedException.class)

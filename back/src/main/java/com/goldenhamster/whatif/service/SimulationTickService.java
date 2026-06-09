@@ -28,11 +28,23 @@ public class SimulationTickService {
         }
     }
 
+    public SimulationStreamClockSnapshot getStreamClockSnapshot(Long userId) {
+        Simulation simulation = getSimulation(userId);
+        return new SimulationStreamClockSnapshot(
+                simulation.getCurrentTime(),
+                getNextCandleOpenTime(simulation)
+        );
+    }
+
+    public Optional<LocalDateTime> getNextCandleOpenTime(Long userId) {
+        Simulation simulation = getSimulation(userId);
+        return getNextCandleOpenTime(simulation);
+    }
+
     public Optional<SimulationTickResult> prepareNextTick(Long userId, int speed) {
         SimulationPlaybackSpeed.validate(speed);
 
-        Simulation simulation = simulationRepository.findByUserId(userId)
-                .orElseThrow(SimulationNotFoundException::new);
+        Simulation simulation = getSimulation(userId);
         String assetSymbol = simulation.getAsset().getSymbol();
         // tick 한 번은 다음 candle 하나만 공개하고, 배속은 stream loop의 진행 간격으로 처리한다.
         List<Candle> candles = candleQueryService.getNextCandlesAfter(
@@ -59,10 +71,22 @@ public class SimulationTickService {
 
     @Transactional
     public void completeTick(Long userId, LocalDateTime lastOpenTime) {
-        Simulation simulation = simulationRepository.findByUserId(userId)
-                .orElseThrow(SimulationNotFoundException::new);
+        Simulation simulation = getSimulation(userId);
         // 이번 tick에서 마지막으로 공개한 candle 시각을 checkpoint로 기록한다.
         simulation.advanceTo(lastOpenTime);
+    }
+
+    private Simulation getSimulation(Long userId) {
+        return simulationRepository.findByUserId(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private Optional<LocalDateTime> getNextCandleOpenTime(Simulation simulation) {
+        return candleQueryService.getNextCandleAfter(
+                simulation.getAsset().getSymbol(),
+                BASE_TIMEFRAME,
+                simulation.getCurrentTime()
+        ).map(Candle::getOpenTime);
     }
 
     private int getNextSequence(Simulation simulation, String assetSymbol) {

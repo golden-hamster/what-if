@@ -265,5 +265,8 @@ front/.agents/reports/*
 # Personal planning artifacts
 /temp/
 
+# Local note app settings
+.obsidian/
+
 # Local market data
 /data/

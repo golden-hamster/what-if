@@ -1,26 +1,43 @@
 package com.goldenhamster.whatif.service;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class SimulationStreamSession {
 
     private final Long userId;
     private final SseEmitter emitter;
-    private final AtomicInteger speed = new AtomicInteger(SimulationPlaybackSpeed.DEFAULT_VALUE);
     private final AtomicBoolean running = new AtomicBoolean(true);
-    private final AtomicLong lastAdvancedAtMillis;
+    private LocalDateTime baseSimulationTime;
+    private long baseRealTimeMillis;
+    private int speed;
+    private LocalDateTime nextCandleOpenTime;
 
-    SimulationStreamSession(Long userId, SseEmitter emitter) {
-        this(userId, emitter, System.currentTimeMillis());
+    SimulationStreamSession(
+            Long userId,
+            SseEmitter emitter,
+            SimulationStreamClockSnapshot snapshot,
+            long startedAtMillis
+    ) {
+        this(userId, emitter, snapshot.currentTime(), snapshot.nextCandleOpenTime(), startedAtMillis);
     }
 
-    SimulationStreamSession(Long userId, SseEmitter emitter, long startedAtMillis) {
+    SimulationStreamSession(
+            Long userId,
+            SseEmitter emitter,
+            LocalDateTime baseSimulationTime,
+            Optional<LocalDateTime> nextCandleOpenTime,
+            long baseRealTimeMillis
+    ) {
         this.userId = userId;
         this.emitter = emitter;
-        this.lastAdvancedAtMillis = new AtomicLong(startedAtMillis);
+        this.baseSimulationTime = baseSimulationTime;
+        this.baseRealTimeMillis = baseRealTimeMillis;
+        this.speed = SimulationPlaybackSpeed.DEFAULT_VALUE;
+        this.nextCandleOpenTime = nextCandleOpenTime.orElse(null);
     }
 
     Long getUserId() {
@@ -31,21 +48,35 @@ class SimulationStreamSession {
         return emitter;
     }
 
-    int getSpeed() {
-        return speed.get();
+    synchronized int getSpeed() {
+        return speed;
     }
 
-    void changeSpeed(int speed) {
-        this.speed.set(speed);
+    synchronized void changeSpeed(int speed, long nowMillis) {
+        SimulationPlaybackSpeed.validate(speed);
+        this.baseSimulationTime = getTargetSimulationTime(nowMillis);
+        this.baseRealTimeMillis = nowMillis;
+        this.speed = speed;
     }
 
-    boolean canAdvance(long nowMillis) {
-        long elapsedMillis = nowMillis - lastAdvancedAtMillis.get();
-        return elapsedMillis >= SimulationPlaybackSpeed.intervalMillisOf(getSpeed());
+    synchronized boolean canAdvance(long nowMillis) {
+        if (nextCandleOpenTime == null) {
+            return false;
+        }
+        return !getTargetSimulationTime(nowMillis).isBefore(nextCandleOpenTime);
     }
 
-    void markAdvanced(long nowMillis) {
-        lastAdvancedAtMillis.set(nowMillis);
+    synchronized void updateNextCandleOpenTime(Optional<LocalDateTime> nextCandleOpenTime) {
+        this.nextCandleOpenTime = nextCandleOpenTime.orElse(null);
+    }
+
+    synchronized boolean hasNextCandle() {
+        return nextCandleOpenTime != null;
+    }
+
+    private LocalDateTime getTargetSimulationTime(long nowMillis) {
+        long elapsedMillis = Math.max(0L, nowMillis - baseRealTimeMillis);
+        return baseSimulationTime.plus(Duration.ofMillis(elapsedMillis).multipliedBy(speed));
     }
 
     boolean isRunning() {

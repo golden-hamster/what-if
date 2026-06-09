@@ -4,6 +4,7 @@ import com.goldenhamster.whatif.dto.ApiResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationStreamResponse;
 import com.goldenhamster.whatif.exception.SimulationPlaybackSessionNotFoundException;
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -27,10 +28,15 @@ public class SimulationStreamService {
     private final ConcurrentMap<Long, SimulationStreamSession> sessions = new ConcurrentHashMap<>();
 
     public SseEmitter streamMySimulation(Long userId) {
-        simulationTickService.ensureSimulationExists(userId);
+        SimulationStreamClockSnapshot snapshot = simulationTickService.getStreamClockSnapshot(userId);
 
         SseEmitter emitter = new SseEmitter(NEVER_TIMEOUT);
-        SimulationStreamSession session = new SimulationStreamSession(userId, emitter);
+        SimulationStreamSession session = new SimulationStreamSession(
+                userId,
+                emitter,
+                snapshot,
+                System.currentTimeMillis()
+        );
         replaceSession(userId, session);
         registerEmitterCallbacks(session);
         if (!sendConnected(session)) {
@@ -50,7 +56,7 @@ public class SimulationStreamService {
         if (session == null || !session.isRunning()) {
             throw new SimulationPlaybackSessionNotFoundException();
         }
-        session.changeSpeed(speed);
+        session.changeSpeed(speed, System.currentTimeMillis());
     }
 
     private void replaceSession(Long userId, SimulationStreamSession session) {
@@ -77,6 +83,10 @@ public class SimulationStreamService {
         try {
             while (isCurrentAndRunning(session)) {
                 long nowMillis = System.currentTimeMillis();
+                if (!session.hasNextCandle()) {
+                    completeCurrent(session);
+                    return;
+                }
                 if (!session.canAdvance(nowMillis)) {
                     if (!sleepUntilNextPoll()) {
                         session.stop();
@@ -105,7 +115,14 @@ public class SimulationStreamService {
                 }
 
                 simulationTickService.completeTick(session.getUserId(), tickResult.lastOpenTime());
-                session.markAdvanced(nowMillis);
+                Optional<LocalDateTime> nextCandleOpenTime = simulationTickService.getNextCandleOpenTime(
+                        session.getUserId()
+                );
+                session.updateNextCandleOpenTime(nextCandleOpenTime);
+                if (nextCandleOpenTime.isEmpty()) {
+                    completeCurrent(session);
+                    return;
+                }
                 if (!sleepUntilNextPoll()) {
                     session.stop();
                 }
