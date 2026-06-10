@@ -92,11 +92,64 @@ class OrderApiE2ETest {
                 .andExpect(jsonPath("$.data.executedPrice").isNumber())
                 .andExpect(jsonPath("$.data.margin").isNumber())
                 .andExpect(jsonPath("$.data.liquidationPrice").isNumber())
+                .andExpect(jsonPath("$.data.realizedPnl").value(nullValue()))
+                .andExpect(jsonPath("$.data.profitRate").value(nullValue()))
+                .andExpect(jsonPath("$.data.remainingQuantity").isNumber())
+                .andExpect(jsonPath("$.data.remainingMargin").isNumber())
                 .andExpect(jsonPath("$.data.orderStatus").value("EXECUTED"))
                 .andExpect(jsonPath("$.data.positionStatus").value("OPEN"))
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist())
                 .andExpect(jsonPath("$.data.executedAt").doesNotExist())
                 .andExpect(jsonPath("$.data.openedAt").doesNotExist());
+    }
+
+    @Test
+    void 인증된_사용자는_시장가_주문으로_반대_포지션으로_전환한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "SELL",
+                                  "margin": 1500,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.message").value("CREATED"))
+                .andExpect(jsonPath("$.data.orderId").isNumber())
+                .andExpect(jsonPath("$.data.positionId").isNumber())
+                .andExpect(jsonPath("$.data.assetSymbol").value("BTC"))
+                .andExpect(jsonPath("$.data.side").value("SELL"))
+                .andExpect(jsonPath("$.data.positionSide").value("SHORT"))
+                .andExpect(jsonPath("$.data.quantity").isNumber())
+                .andExpect(jsonPath("$.data.leverage").value(10))
+                .andExpect(jsonPath("$.data.executedPrice").isNumber())
+                .andExpect(jsonPath("$.data.margin").isNumber())
+                .andExpect(jsonPath("$.data.liquidationPrice").isNumber())
+                .andExpect(jsonPath("$.data.realizedPnl").isNumber())
+                .andExpect(jsonPath("$.data.profitRate").isNumber())
+                .andExpect(jsonPath("$.data.remainingQuantity").isNumber())
+                .andExpect(jsonPath("$.data.remainingMargin").isNumber())
+                .andExpect(jsonPath("$.data.orderStatus").value("EXECUTED"))
+                .andExpect(jsonPath("$.data.positionStatus").value("OPEN"));
     }
 
     @Test

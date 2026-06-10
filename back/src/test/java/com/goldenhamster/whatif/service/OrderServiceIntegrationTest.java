@@ -19,7 +19,6 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
-import com.goldenhamster.whatif.exception.OpenPositionAlreadyExistsException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -90,6 +89,10 @@ class OrderServiceIntegrationTest {
         assertThat(response.executedPrice()).isEqualByComparingTo("100.00000000");
         assertThat(response.quantity()).isEqualByComparingTo("100.00000000");
         assertThat(response.liquidationPrice()).isEqualByComparingTo("90.00000000");
+        assertThat(response.realizedPnl()).isNull();
+        assertThat(response.profitRate()).isNull();
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("100.00000000");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("1000.00000000");
         assertThat(response.orderStatus()).isEqualTo(OrderStatus.EXECUTED);
         assertThat(response.positionStatus()).isEqualTo(PositionStatus.OPEN);
         assertThat(order.getOrderType()).isEqualTo(OrderType.MARKET);
@@ -123,45 +126,265 @@ class OrderServiceIntegrationTest {
         assertThat(response.executedPrice()).isEqualByComparingTo("200.00000000");
         assertThat(response.quantity()).isEqualByComparingTo("50.00000000");
         assertThat(response.liquidationPrice()).isEqualByComparingTo("210.00000000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("50.00000000");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("500.00000000");
         assertThat(position.getSide()).isEqualTo(PositionSide.SHORT);
         assertThat(position.getLiquidationPrice()).isEqualByComparingTo("210.00000000");
     }
 
     @Test
-    void OPEN_포지션이_있으면_시장가_주문을_생성할_수_없다() {
+    void LONG_포지션에_BUY_주문을_보내면_LONG_포지션에_추가_진입한다() {
         User user = createUserWithAccount("order-user-3", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "100.00000000");
+        saveCandle(asset, secondCandleOpenTime, "200.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        orderService.createMarketOrder(user.getId(), new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10));
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10)
+        );
+
+        Position position = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.side()).isEqualTo(OrderSide.BUY);
+        assertThat(response.positionSide()).isEqualTo(PositionSide.LONG);
+        assertThat(response.quantity()).isEqualByComparingTo("50.00000000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("150.00000000");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("2000.00000000");
+        assertThat(position.getEntryPrice()).isEqualByComparingTo("133.33333333");
+        assertThat(position.getQuantity()).isEqualByComparingTo("150.00000000");
+        assertThat(position.getMargin()).isEqualByComparingTo("2000.00000000");
+        assertThat(position.getLiquidationPrice()).isEqualByComparingTo("120.00000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("98000.00000000");
+    }
+
+    @Test
+    void SHORT_포지션에_SELL_주문을_보내면_SHORT_포지션에_추가_진입한다() {
+        User user = createUserWithAccount("order-user-4", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "200.00000000");
+        saveCandle(asset, secondCandleOpenTime, "100.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        orderService.createMarketOrder(user.getId(), new MarketOrderCreateRequest("SELL", price("1000.00000000"), 10));
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("SELL", price("1000.00000000"), 10)
+        );
+
+        Position position = positionRepository.findById(response.positionId()).orElseThrow();
+        assertThat(response.side()).isEqualTo(OrderSide.SELL);
+        assertThat(response.positionSide()).isEqualTo(PositionSide.SHORT);
+        assertThat(response.quantity()).isEqualByComparingTo("100.00000000");
+        assertThat(position.getEntryPrice()).isEqualByComparingTo("133.33333333");
+        assertThat(position.getQuantity()).isEqualByComparingTo("150.00000000");
+        assertThat(position.getMargin()).isEqualByComparingTo("2000.00000000");
+        assertThat(position.getLiquidationPrice()).isEqualByComparingTo("146.66666666");
+    }
+
+    @Test
+    void LONG_포지션보다_작은_SELL_주문을_보내면_LONG_포지션을_부분_종료한다() {
+        User user = createUserWithAccount("order-user-5", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "100.00000000");
+        saveCandle(asset, secondCandleOpenTime, "110.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        orderService.createMarketOrder(user.getId(), new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10));
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("SELL", price("500.00000000"), 10)
+        );
+
+        Position position = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.positionSide()).isEqualTo(PositionSide.LONG);
+        assertThat(response.positionStatus()).isEqualTo(PositionStatus.OPEN);
+        assertThat(response.quantity()).isEqualByComparingTo("45.45454545");
+        assertThat(response.realizedPnl()).isEqualByComparingTo("454.54545450");
+        assertThat(response.profitRate()).isEqualByComparingTo("100.0000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("54.54545455");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("545.45454550");
+        assertThat(position.getQuantity()).isEqualByComparingTo("54.54545455");
+        assertThat(position.getMargin()).isEqualByComparingTo("545.45454550");
+        assertThat(position.getLiquidationPrice()).isEqualByComparingTo("90.00000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99909.09090900");
+    }
+
+    @Test
+    void SHORT_포지션보다_작은_BUY_주문을_보내면_SHORT_포지션을_부분_종료한다() {
+        User user = createUserWithAccount("order-user-6", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "100.00000000");
+        saveCandle(asset, secondCandleOpenTime, "90.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        orderService.createMarketOrder(user.getId(), new MarketOrderCreateRequest("SELL", price("1000.00000000"), 10));
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("450.00000000"), 10)
+        );
+
+        Position position = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.positionSide()).isEqualTo(PositionSide.SHORT);
+        assertThat(response.positionStatus()).isEqualTo(PositionStatus.OPEN);
+        assertThat(response.quantity()).isEqualByComparingTo("50.00000000");
+        assertThat(response.realizedPnl()).isEqualByComparingTo("500.00000000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("50.00000000");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("500.00000000");
+        assertThat(position.getLiquidationPrice()).isEqualByComparingTo("110.00000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("100000.00000000");
+    }
+
+    @Test
+    void LONG_포지션과_같은_수량의_SELL_주문을_보내면_LONG_포지션을_전체_종료한다() {
+        User user = createUserWithAccount("order-user-7", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "100.00000000");
+        saveCandle(asset, secondCandleOpenTime, "110.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        orderService.createMarketOrder(user.getId(), new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10));
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("SELL", price("1100.00000000"), 10)
+        );
+
+        Position position = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.positionStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(response.liquidationPrice()).isNull();
+        assertThat(response.realizedPnl()).isEqualByComparingTo("1000.00000000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(response.remainingMargin()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(position.getExitPrice()).isEqualByComparingTo("110.00000000");
+        assertThat(position.getClosedAt()).isEqualTo(secondCandleOpenTime.plusMinutes(1));
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("101000.00000000");
+    }
+
+    @Test
+    void SHORT_포지션과_같은_수량의_BUY_주문을_보내면_SHORT_포지션을_전체_종료한다() {
+        User user = createUserWithAccount("order-user-8", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "100.00000000");
+        saveCandle(asset, secondCandleOpenTime, "90.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        orderService.createMarketOrder(user.getId(), new MarketOrderCreateRequest("SELL", price("1000.00000000"), 10));
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("900.00000000"), 10)
+        );
+
+        Position position = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.positionStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(response.realizedPnl()).isEqualByComparingTo("1000.00000000");
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(position.getExitPrice()).isEqualByComparingTo("90.00000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("101000.00000000");
+    }
+
+    @Test
+    void LONG_포지션보다_큰_SELL_주문을_보내면_LONG을_닫고_SHORT로_전환한다() {
+        User user = createUserWithAccount("order-user-9", "100000.00000000");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime candleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
         LocalDateTime simulationTime = candleOpenTime.plusMinutes(1);
         saveCandle(asset, candleOpenTime, "100.00000000");
-        Simulation simulation = simulationRepository.save(
-                Simulation.create(user, asset, simulationTime, price("100000.00000000"))
-        );
-        positionRepository.save(Position.open(
-                user,
-                asset,
-                simulation,
-                PositionSide.LONG,
-                price("10.00000000"),
-                price("100.00000000"),
-                10,
-                price("100.00000000"),
-                simulationTime
-        ));
-        MarketOrderCreateRequest request = new MarketOrderCreateRequest(
-                "BUY",
-                price("1000.00000000"),
-                10
+        simulationRepository.save(Simulation.create(user, asset, simulationTime, price("100000.00000000")));
+        MarketOrderResponse opened = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10)
         );
 
-        assertThatThrownBy(() -> orderService.createMarketOrder(user.getId(), request))
-                .isInstanceOf(OpenPositionAlreadyExistsException.class)
-                .hasMessage("이미 열린 포지션이 있습니다.");
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("SELL", price("1500.00000000"), 10)
+        );
+
+        Position closedLong = positionRepository.findById(opened.positionId()).orElseThrow();
+        Position openedShort = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(closedLong.getStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(openedShort.getStatus()).isEqualTo(PositionStatus.OPEN);
+        assertThat(response.positionSide()).isEqualTo(PositionSide.SHORT);
+        assertThat(response.positionStatus()).isEqualTo(PositionStatus.OPEN);
+        assertThat(response.quantity()).isEqualByComparingTo("150.00000000");
+        assertThat(response.realizedPnl()).isEqualByComparingTo("0.00000000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("50.00000000");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("500.00000000");
+        assertThat(openedShort.getLiquidationPrice()).isEqualByComparingTo("110.00000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99500.00000000");
     }
 
     @Test
-    void 사용_가능_잔액보다_큰_증거금이면_시장가_주문을_생성할_수_없다() {
-        User user = createUserWithAccount("order-user-4", "1000.00000000");
+    void SHORT_포지션보다_큰_BUY_주문을_보내면_SHORT를_닫고_LONG으로_전환한다() {
+        User user = createUserWithAccount("order-user-10", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime candleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime simulationTime = candleOpenTime.plusMinutes(1);
+        saveCandle(asset, candleOpenTime, "100.00000000");
+        simulationRepository.save(Simulation.create(user, asset, simulationTime, price("100000.00000000")));
+        MarketOrderResponse opened = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("SELL", price("1000.00000000"), 10)
+        );
+
+        MarketOrderResponse response = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1500.00000000"), 10)
+        );
+
+        Position closedShort = positionRepository.findById(opened.positionId()).orElseThrow();
+        Position openedLong = positionRepository.findById(response.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(closedShort.getStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(openedLong.getStatus()).isEqualTo(PositionStatus.OPEN);
+        assertThat(response.positionSide()).isEqualTo(PositionSide.LONG);
+        assertThat(response.remainingQuantity()).isEqualByComparingTo("50.00000000");
+        assertThat(response.remainingMargin()).isEqualByComparingTo("500.00000000");
+        assertThat(openedLong.getLiquidationPrice()).isEqualByComparingTo("90.00000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99500.00000000");
+    }
+
+    @Test
+    void 사용_가능_잔액보다_큰_신규_진입_증거금이면_시장가_주문을_생성할_수_없다() {
+        User user = createUserWithAccount("order-user-11", "1000.00000000");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime candleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
         LocalDateTime simulationTime = candleOpenTime.plusMinutes(1);
@@ -180,7 +403,7 @@ class OrderServiceIntegrationTest {
 
     @Test
     void 진행중인_candle은_시장가_체결에_사용하지_않는다() {
-        User user = createUserWithAccount("order-user-5", "100000.00000000");
+        User user = createUserWithAccount("order-user-12", "100000.00000000");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime currentTime = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, currentTime, "100.00000000");
