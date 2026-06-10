@@ -72,7 +72,7 @@ class SimulationStreamSessionTest {
 
         assertThat(session.canAdvance(61_000L)).isTrue();
 
-        session.updateNextCandleOpenTime(Optional.of(time(2)));
+        session.updateNextCandleAvailableTime(Optional.of(time(2)));
 
         assertThat(session.canAdvance(61_999L)).isFalse();
         assertThat(session.canAdvance(121_000L)).isTrue();

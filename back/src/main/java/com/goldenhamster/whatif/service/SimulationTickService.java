@@ -18,6 +18,7 @@ public class SimulationTickService {
 
     private static final String BASE_TIMEFRAME = "1m";
     private static final int CANDLES_PER_TICK = 1;
+    private static final long BASE_TIMEFRAME_MINUTES = 1L;
 
     private final SimulationRepository simulationRepository;
     private final CandleQueryService candleQueryService;
@@ -32,13 +33,13 @@ public class SimulationTickService {
         Simulation simulation = getSimulation(userId);
         return new SimulationStreamClockSnapshot(
                 simulation.getCurrentTime(),
-                getNextCandleOpenTime(simulation)
+                getNextCandleAvailableTime(simulation)
         );
     }
 
-    public Optional<LocalDateTime> getNextCandleOpenTime(Long userId) {
+    public Optional<LocalDateTime> getNextCandleAvailableTime(Long userId) {
         Simulation simulation = getSimulation(userId);
-        return getNextCandleOpenTime(simulation);
+        return getNextCandleAvailableTime(simulation);
     }
 
     public Optional<SimulationTickResult> prepareNextTick(Long userId, int speed) {
@@ -46,8 +47,7 @@ public class SimulationTickService {
 
         Simulation simulation = getSimulation(userId);
         String assetSymbol = simulation.getAsset().getSymbol();
-        // tick 한 번은 다음 candle 하나만 공개하고, 배속은 stream loop의 진행 간격으로 처리한다.
-        List<Candle> candles = candleQueryService.getNextCandlesAfter(
+        List<Candle> candles = candleQueryService.getNextCandlesFrom(
                 assetSymbol,
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime(),
@@ -57,7 +57,6 @@ public class SimulationTickService {
             return Optional.empty();
         }
 
-        // sequence는 실제 과거 시각 대신 프론트에 내려주는 candle 번호다.
         int firstSequence = getNextSequence(simulation, assetSymbol);
         Candle lastCandle = candles.get(candles.size() - 1);
         return Optional.of(new SimulationTickResult(
@@ -65,15 +64,14 @@ public class SimulationTickService {
                 speed,
                 firstSequence,
                 candles,
-                lastCandle.getOpenTime()
+                getCandleAvailableTime(lastCandle)
         ));
     }
 
     @Transactional
-    public void completeTick(Long userId, LocalDateTime lastOpenTime) {
+    public void completeTick(Long userId, LocalDateTime checkpointTime) {
         Simulation simulation = getSimulation(userId);
-        // 이번 tick에서 마지막으로 공개한 candle 시각을 checkpoint로 기록한다.
-        simulation.advanceTo(lastOpenTime);
+        simulation.advanceTo(checkpointTime);
     }
 
     private Simulation getSimulation(Long userId) {
@@ -81,21 +79,25 @@ public class SimulationTickService {
                 .orElseThrow(SimulationNotFoundException::new);
     }
 
-    private Optional<LocalDateTime> getNextCandleOpenTime(Simulation simulation) {
-        return candleQueryService.getNextCandleAfter(
+    private Optional<LocalDateTime> getNextCandleAvailableTime(Simulation simulation) {
+        return candleQueryService.getNextCandleFrom(
                 simulation.getAsset().getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime()
-        ).map(Candle::getOpenTime);
+        ).map(this::getCandleAvailableTime);
     }
 
     private int getNextSequence(Simulation simulation, String assetSymbol) {
-        long exposedCount = candleQueryService.countCandlesBetween(
+        long exposedCount = candleQueryService.countCompletedCandlesBetween(
                 assetSymbol,
                 BASE_TIMEFRAME,
                 simulation.getStartTime(),
                 simulation.getCurrentTime()
         );
         return Math.toIntExact(exposedCount + 1);
+    }
+
+    private LocalDateTime getCandleAvailableTime(Candle candle) {
+        return candle.getOpenTime().plusMinutes(BASE_TIMEFRAME_MINUTES);
     }
 }

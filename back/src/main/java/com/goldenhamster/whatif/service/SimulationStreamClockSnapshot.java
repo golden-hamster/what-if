@@ -5,6 +5,6 @@ import java.util.Optional;
 
 record SimulationStreamClockSnapshot(
         LocalDateTime currentTime,
-        Optional<LocalDateTime> nextCandleOpenTime
+        Optional<LocalDateTime> nextCandleAvailableTime
 ) {
 }

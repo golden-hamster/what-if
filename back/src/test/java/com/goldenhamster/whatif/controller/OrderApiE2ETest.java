@@ -1,0 +1,186 @@
+package com.goldenhamster.whatif.controller;
+
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
+import com.goldenhamster.whatif.entity.Asset;
+import com.goldenhamster.whatif.entity.Candle;
+import com.goldenhamster.whatif.repository.AssetRepository;
+import com.goldenhamster.whatif.repository.CandleRepository;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Transactional
+@AutoConfigureMockMvc
+@SpringBootTest
+class OrderApiE2ETest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private AssetRepository assetRepository;
+
+    @Autowired
+    private CandleRepository candleRepository;
+
+    @Test
+    void token이_없으면_시장가_주문을_생성할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/orders/market")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 인증된_사용자는_시장가_주문으로_포지션에_진입한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.message").value("CREATED"))
+                .andExpect(jsonPath("$.data.orderId").isNumber())
+                .andExpect(jsonPath("$.data.positionId").isNumber())
+                .andExpect(jsonPath("$.data.assetSymbol").value("BTC"))
+                .andExpect(jsonPath("$.data.side").value("BUY"))
+                .andExpect(jsonPath("$.data.positionSide").value("LONG"))
+                .andExpect(jsonPath("$.data.quantity").isNumber())
+                .andExpect(jsonPath("$.data.leverage").value(10))
+                .andExpect(jsonPath("$.data.executedPrice").isNumber())
+                .andExpect(jsonPath("$.data.margin").isNumber())
+                .andExpect(jsonPath("$.data.liquidationPrice").isNumber())
+                .andExpect(jsonPath("$.data.orderStatus").value("EXECUTED"))
+                .andExpect(jsonPath("$.data.positionStatus").value("OPEN"))
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist())
+                .andExpect(jsonPath("$.data.executedAt").doesNotExist())
+                .andExpect(jsonPath("$.data.openedAt").doesNotExist());
+    }
+
+    @Test
+    void simulation이_없으면_시장가_주문은_404를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션이 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 지원하지_않는_레버리지이면_400을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 3
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 레버리지입니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    private void createSimulation(String token) throws Exception {
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+    }
+
+    private String signupAndExtractToken(String username, String password, String nickname) throws Exception {
+        SignupRequest request = new SignupRequest(username, password, nickname);
+        MvcResult result = mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+        return root.path("data").path("accessToken").asText();
+    }
+
+    private void saveCandle(Asset asset, LocalDateTime openTime, String closePrice) {
+        candleRepository.save(Candle.create(
+                asset,
+                "1m",
+                openTime,
+                openTime.plusSeconds(59),
+                price(closePrice),
+                price("101.00000000"),
+                price("99.00000000"),
+                price(closePrice),
+                price("10.00000000"),
+                price("1000.00000000")
+        ));
+    }
+
+    private BigDecimal price(String value) {
+        return new BigDecimal(value);
+    }
+
+    private String uniqueUsername() {
+        return "user_" + UUID.randomUUID().toString().replace("-", "");
+    }
+}

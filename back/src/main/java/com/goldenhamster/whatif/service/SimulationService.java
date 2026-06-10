@@ -59,7 +59,7 @@ public class SimulationService {
 
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
-        List<Candle> candles = candleQueryService.getRecentCandlesUntil(
+        List<Candle> candles = candleQueryService.getRecentCompletedCandlesBefore(
                 simulation.getAsset().getSymbol(),
                 timeframe,
                 simulation.getCurrentTime(),
@@ -121,7 +121,13 @@ public class SimulationService {
                 .findFirstByAssetSymbolAndTimeframeOrderByOpenTimeDesc(DEFAULT_ASSET_SYMBOL, BASE_TIMEFRAME)
                 .orElseThrow(() -> new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다."));
 
-        LocalDateTime candidateTime = randomMinuteBetween(firstCandle.getOpenTime(), lastCandle.getOpenTime());
+        LocalDateTime minimumStartTime = firstCandle.getOpenTime().plusMinutes(1);
+        LocalDateTime maximumStartTime = lastCandle.getOpenTime();
+        if (maximumStartTime.isBefore(minimumStartTime)) {
+            return minimumStartTime;
+        }
+
+        LocalDateTime candidateTime = randomMinuteBetween(minimumStartTime, maximumStartTime);
         return candleRepository
                 .findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
                         DEFAULT_ASSET_SYMBOL,

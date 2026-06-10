@@ -75,10 +75,10 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(3), start.plusMinutes(3).plusSeconds(59),
                 price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
 
-        List<Candle> candles = candleQueryService.getRecentCandlesUntil(
+        List<Candle> candles = candleQueryService.getRecentCompletedCandlesBefore(
                 "BTC",
                 "1m",
-                start.plusMinutes(2),
+                start.plusMinutes(3),
                 3
         );
 
@@ -98,7 +98,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
                 price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
 
-        List<Candle> candles = candleQueryService.getNextCandlesAfter(
+        List<Candle> candles = candleQueryService.getNextCandlesFrom(
                 "BTC",
                 "1m",
                 start,
@@ -107,7 +107,7 @@ class CandleQueryServiceIntegrationTest {
 
         assertThat(candles).hasSize(2);
         assertThat(candles).extracting(Candle::getOpenTime)
-                .containsExactly(start.plusMinutes(1), start.plusMinutes(2));
+                .containsExactly(start, start.plusMinutes(1));
     }
 
     @Test
@@ -119,11 +119,11 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        long count = candleQueryService.countCandlesBetween(
+        long count = candleQueryService.countCompletedCandlesBetween(
                 "BTC",
                 "1m",
                 start,
-                start.plusMinutes(1)
+                start.plusMinutes(2)
         );
 
         assertThat(count).isEqualTo(2);

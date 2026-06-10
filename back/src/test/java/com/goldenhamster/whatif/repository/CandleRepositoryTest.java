@@ -118,7 +118,7 @@ class CandleRepositoryTest {
                 price("104"), price("105"), price("103"), price("104.5"), price("10"), price("1040")));
 
         List<Candle> candles = candleRepository
-                .findByAssetSymbolAndTimeframeAndOpenTimeLessThanEqualOrderByOpenTimeDesc(
+                .findByAssetSymbolAndTimeframeAndCloseTimeLessThanOrderByOpenTimeDesc(
                         "BTC",
                         "1m",
                         start.plusMinutes(3),
@@ -127,7 +127,7 @@ class CandleRepositoryTest {
 
         assertThat(candles).hasSize(3);
         assertThat(candles).extracting(Candle::getOpenTime)
-                .containsExactly(start.plusMinutes(3), start.plusMinutes(2), start.plusMinutes(1));
+                .containsExactly(start.plusMinutes(2), start.plusMinutes(1), start);
     }
 
     @Test
@@ -144,7 +144,7 @@ class CandleRepositoryTest {
                 price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
 
         List<Candle> candles = candleRepository
-                .findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanOrderByOpenTimeAsc(
+                .findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
                         "BTC",
                         "1m",
                         start,
@@ -153,7 +153,7 @@ class CandleRepositoryTest {
 
         assertThat(candles).hasSize(2);
         assertThat(candles).extracting(Candle::getOpenTime)
-                .containsExactly(start.plusMinutes(1), start.plusMinutes(2));
+                .containsExactly(start, start.plusMinutes(1));
     }
 
     @Test
@@ -167,11 +167,11 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
                 price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
 
-        long count = candleRepository.countByAssetSymbolAndTimeframeAndOpenTimeBetween(
+        long count = candleRepository.countByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualAndCloseTimeLessThan(
                 "BTC",
                 "1m",
                 start,
-                start.plusMinutes(1)
+                start.plusMinutes(2)
         );
 
         assertThat(count).isEqualTo(2);
