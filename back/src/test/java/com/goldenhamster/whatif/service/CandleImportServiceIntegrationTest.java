@@ -63,7 +63,7 @@ class CandleImportServiceIntegrationTest {
         ));
 
         Asset asset = assetRepository.findBySymbol("BTC").orElseThrow();
-        List<Candle> candles = candleRepository.findByAssetSymbolAndTimeframeAndOpenTimeBetweenOrderByOpenTimeAsc(
+        List<Candle> candles = candleRepository.findCandlesBetween(
                 "BTC",
                 "1m",
                 LocalDateTime.of(2021, 1, 1, 0, 0),

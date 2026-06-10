@@ -36,7 +36,7 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        List<Candle> candles = candleRepository.findByAssetSymbolAndTimeframeAndOpenTimeBetweenOrderByOpenTimeAsc(
+        List<Candle> candles = candleRepository.findCandlesBetween(
                 "BTC",
                 "1m",
                 start,
@@ -73,11 +73,11 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
                 price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
 
-        assertThat(candleRepository.findFirstByAssetSymbolAndTimeframeOrderByOpenTimeAsc("BTC", "1m"))
+        assertThat(candleRepository.findEarliestCandle("BTC", "1m"))
                 .get()
                 .extracting(Candle::getOpenTime)
                 .isEqualTo(start);
-        assertThat(candleRepository.findFirstByAssetSymbolAndTimeframeOrderByOpenTimeDesc("BTC", "1m"))
+        assertThat(candleRepository.findLatestCandle("BTC", "1m"))
                 .get()
                 .extracting(Candle::getOpenTime)
                 .isEqualTo(start.plusMinutes(1));
@@ -92,7 +92,7 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(10), start.plusMinutes(10).plusSeconds(59),
                 price("110"), price("111"), price("109"), price("110.5"), price("10"), price("1100")));
 
-        assertThat(candleRepository.findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
+        assertThat(candleRepository.findNextCandleFrom(
                 "BTC",
                 "1m",
                 start.plusMinutes(5)
@@ -118,7 +118,7 @@ class CandleRepositoryTest {
                 price("104"), price("105"), price("103"), price("104.5"), price("10"), price("1040")));
 
         List<Candle> candles = candleRepository
-                .findByAssetSymbolAndTimeframeAndCloseTimeLessThanOrderByOpenTimeDesc(
+                .findRecentCompletedCandlesBefore(
                         "BTC",
                         "1m",
                         start.plusMinutes(3),
@@ -144,7 +144,7 @@ class CandleRepositoryTest {
                 price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
 
         List<Candle> candles = candleRepository
-                .findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
+                .findNextCandlesFrom(
                         "BTC",
                         "1m",
                         start,
@@ -167,7 +167,7 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
                 price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
 
-        long count = candleRepository.countByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualAndCloseTimeLessThan(
+        long count = candleRepository.countCompletedCandlesBetween(
                 "BTC",
                 "1m",
                 start,

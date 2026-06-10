@@ -87,7 +87,7 @@ public class Simulation extends BaseEntity {
         );
     }
 
-    public void advanceTo(LocalDateTime currentTime) {
+    public void changeCurrentTime(LocalDateTime currentTime) {
         this.currentTime = currentTime;
     }
 }

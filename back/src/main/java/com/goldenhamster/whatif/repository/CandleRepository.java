@@ -14,48 +14,120 @@ import org.springframework.data.repository.query.Param;
 
 public interface CandleRepository extends JpaRepository<Candle, Long> {
 
-    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeBetweenOrderByOpenTimeAsc(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime from,
-            LocalDateTime to
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.openTime between :from and :to
+            order by c.openTime asc
+            """)
+    List<Candle> findCandlesBetween(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
     );
 
-    Optional<Candle> findFirstByAssetSymbolAndTimeframeOrderByOpenTimeAsc(String assetSymbol, String timeframe);
-
-    Optional<Candle> findFirstByAssetSymbolAndTimeframeOrderByOpenTimeDesc(String assetSymbol, String timeframe);
-
-    Optional<Candle> findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime openTime
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+            order by c.openTime asc
+            limit 1
+            """)
+    Optional<Candle> findEarliestCandle(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe
     );
 
-    Optional<Candle> findFirstByAssetSymbolAndTimeframeAndCloseTimeLessThanOrderByCloseTimeDesc(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime closeTime
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+            order by c.openTime desc
+            limit 1
+            """)
+    Optional<Candle> findLatestCandle(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe
     );
 
-    List<Candle> findByAssetSymbolAndTimeframeAndCloseTimeLessThanOrderByOpenTimeDesc(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime closeTime,
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.openTime >= :currentTime
+            order by c.openTime asc
+            limit 1
+            """)
+    Optional<Candle> findNextCandleFrom(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("currentTime") LocalDateTime currentTime
+    );
+
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.closeTime < :currentTime
+            order by c.closeTime desc
+            limit 1
+            """)
+    Optional<Candle> findLatestCompletedCandleBefore(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("currentTime") LocalDateTime currentTime
+    );
+
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.closeTime < :currentTime
+            order by c.openTime desc
+            """)
+    List<Candle> findRecentCompletedCandlesBefore(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("currentTime") LocalDateTime currentTime,
             Pageable pageable
     );
 
-    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime openTime,
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.openTime >= :currentTime
+            order by c.openTime asc
+            """)
+    List<Candle> findNextCandlesFrom(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("currentTime") LocalDateTime currentTime,
             Pageable pageable
     );
 
-    long countByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualAndCloseTimeLessThan(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime startTime,
-            LocalDateTime currentTime
+    @Query("""
+            select count(c)
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.openTime >= :startTime
+              and c.closeTime < :currentTime
+            """)
+    long countCompletedCandlesBetween(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("currentTime") LocalDateTime currentTime
     );
 
     @Query("""
