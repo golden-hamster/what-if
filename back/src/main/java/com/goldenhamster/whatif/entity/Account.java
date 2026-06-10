@@ -54,4 +54,8 @@ public class Account extends BaseEntity {
 
         availableBalance = availableBalance.subtract(amount);
     }
+
+    public void depositAvailableBalance(BigDecimal amount) {
+        availableBalance = availableBalance.add(amount);
+    }
 }
