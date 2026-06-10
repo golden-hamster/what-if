@@ -123,7 +123,10 @@ DB state가 핵심이 아니고 Spring test가 대부분 ceremony라면 Mockito 
 repository query, JPA mapping, transaction, dirty checking, cascade, DB constraint는 repository 또는 service integration test로 검증한다.
 
 ## 이름과 스타일
-- test class는 `{TargetClass}Test` 또는 `{Feature}ApiE2ETest` 형식을 사용한다.
+- Spring 없이 대상 class만 검증하는 unit test는 `{TargetClass}Test` 형식을 사용한다.
+- Spring context, 실제 repository, transaction, test DB를 사용하는 service test는 `{TargetClass}IntegrationTest` 형식을 사용한다.
+- repository test는 `{Repository}Test` 형식을 사용한다.
+- HTTP/security까지 검증하는 API test는 `{Feature}ApiE2ETest` 형식을 사용한다.
 - test fixture는 `{Entity}Fixture` 형식을 사용한다.
 - 작성하거나 수정하는 test는 한글 method name과 underscore를 우선한다.
 - class level에는 `@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)`를 사용한다.

@@ -35,27 +35,58 @@
 
 | 대상 | 패턴 | 예시 |
 | --- | --- | --- |
-| Entity | `{Name}` 단수형 | `User`, `Post` |
-| Controller | `{Resource}Controller` | `UserController` |
-| Service | `{Resource}Service` | `UserService` |
-| Repository | `{Entity}Repository` | `UserRepository` |
-| Request DTO | `{Resource}{Action}Request` | `UserCreateRequest` |
-| Response DTO | `{Resource}{Purpose}Response` | `UserResponse` |
-| Page/List Response DTO | `{Resource}PageResponse`, `{Resource}ListResponse` | `UserPageResponse` |
-| Exception | `{Domain}{Reason}Exception` 또는 공통 base exception | `UserNotFoundException` |
+| Entity | `{Name}` 단수형 | `User`, `Simulation` |
+| Controller | `{Resource}Controller` | `UserController`, `SimulationController` |
+| Service | `{Domain}Service` | `UserService`, `SimulationService` |
+| Application Service | `{Domain}ApplicationService` | `SimulationApplicationService` |
+| Facade Service | `{Domain}{Action}FacadeService` | `OrderCreateFacadeService` |
+| Event Handler | `{Domain}EventHandler` | `SimulationEventHandler` |
+| Repository | `{Entity}Repository` | `UserRepository`, `SimulationRepository` |
+| Request DTO | `{Resource}{Action}Request` | `UserCreateRequest`, `MarketOrderCreateRequest` |
+| Response DTO | `{Resource}{Purpose}Response` | `UserProfileResponse`, `MarketOrderResponse` |
+| Page/List Response DTO | `{Resource}PageResponse`, `{Resource}ListResponse` | `UserPageResponse`, `OrderListResponse` |
+| Domain Event | `{Domain}{Action}Event` | `SimulationEndedEvent`, `OrderCreatedEvent` |
+| Exception | `{Domain}{Reason}Exception` 또는 공통 base exception | `SimulationNotFoundException` |
+| Unit Test | `{Class}Test` | `SimulationPlaybackSpeedTest` |
+| Service Integration Test | `{Service}IntegrationTest` | `OrderServiceIntegrationTest` |
+| Repository Test | `{Repository}Test` | `CandleRepositoryTest` |
+| API E2E Test | `{Feature}ApiE2ETest` | `OrderApiE2ETest` |
+| Test Fixture | `{Entity}Fixture` | `UserFixture`, `SimulationFixture` |
+| Test Helper | `{Entity}{Purpose}Helper` | `SimulationTimeHelper` |
+
+- 기본 service 계층은 `{Domain}Service`를 사용한다.
+- `ApplicationService`와 `FacadeService`는 orchestration 책임이 기존 service에서 분리될 때만 도입한다.
 
 ### Methods
 
-| 목적 | 패턴 | 예시 |
+메서드 이름은 존재 보장 여부, 반환 타입, 부작용 여부가 드러나게 정한다.
+
+| 상황 | 패턴 | 예시 |
 | --- | --- | --- |
-| 단건 조회 | `get{Resource}` 또는 `get{Resource}By...` | `getUser`, `getPostById` |
-| Optional 조회 | `findBy...` | `findByEmail` |
-| 목록 조회 | `get{Resource}s`, `findAllBy...` | `getUsers`, `findAllByUserIdOrderByCreatedAtDesc` |
-| 생성 | `create{Resource}` | `createUser` |
-| 수정 | `update{Resource}` | `updateProfile` |
-| 삭제 | `delete{Resource}` | `deletePost` |
+| Repository 단순 조건 단건 조회 | `findBy...`, `findFirstBy...` | `findByUserId`, `findFirstByStatus` |
+| Repository 단순 조건 다건 조회 | `findAllBy...` | `findAllByUserId`, `findAllByIdIn` |
+| Repository 존재/개수 확인 | `existsBy...`, `countBy...` | `existsByUsername`, `countByStatus` |
+| 없을 수 있는 조회 | `find...` | `findLatestCompletedCandleBefore`, `findRecentCompletedCandlesBefore` |
+| 반드시 존재해야 하는 조회 | `get...` 또는 `get...OrThrow` | `getSimulationByUserId`, `getSimulationOrThrow` |
+| 생성 use case | `create{Resource}` | `createSimulation`, `createMarketOrder` |
+| 도메인 객체 생성 | `create` 또는 의미 있는 factory 이름 | `User.create`, `Position.open` |
+| 수정/상태 변경 | `update...`, `change...`, `complete...` | `updateProfile`, `changeSpeed`, `completeTick` |
+| 삭제 | `delete...` | `deletePost` |
 | 검증 | `validate...` | `validateOwner` |
-| 변환 | `from`, `of` | `UserResponse.from(user)` |
+| boolean 판단 | `is...`, `has...`, `can...`, `should...` | `isRunning`, `hasNextCandle`, `canAdvance` |
+| DTO 단일 source 변환 | `from` | `UserResponse.from(user)` |
+| DTO 여러 값 조합 | `of` | `MarketOrderResponse.of(order, position)` |
+| enum/value 해석 | `of` | `UserRole.of(role)` |
+
+- `Optional<T>`를 반환하는 조회는 `find...`를 우선한다.
+- 빈 목록이 정상 결과일 수 있는 조건 검색도 `find...`를 우선한다.
+- 다건 repository 조회는 단순 조건이면 `findAllBy...`를 사용하고, 범위/정렬 조건이 섞이면 의도가 드러나는 이름과 `@Query`를 사용한다.
+- 조회 대상이 반드시 있어야 하고 없으면 예외로 처리하는 경우는 `get...`을 사용한다.
+- 예외 발생 여부를 이름에서 더 드러내야 하는 private helper는 `get...OrThrow`를 사용한다.
+- 상태를 바꾸는 method에는 `get`이나 `find`를 사용하지 않는다.
+- Entity와 domain 객체 생성에는 `create` 또는 도메인 의미가 드러나는 factory 이름을 사용한다.
+- DTO는 단일 source 변환이면 `from`, 여러 값 조합이면 `of`를 사용한다.
+- Entity getter, Lombok getter, framework interface 구현 method는 Java 관례에 따라 `get...`을 유지한다.
 
 ## Controller
 - Controller class는 `@RequiredArgsConstructor`, `@RequestMapping`, `@RestController` 순서로 annotation을 배치한다.
@@ -116,7 +147,9 @@ public class UserService {
 
 ## Repository / Persistence
 - Repository는 `JpaRepository<Entity, Long>` 형태를 기본으로 한다.
-- custom query는 method-name query를 우선하고, 복잡하거나 명확성이 떨어지면 `@Query`를 사용한다.
+- method-name query는 조건 1~2개의 단순 equality 조회에 사용한다.
+- 중첩 property, 비교/범위 조건, 명시 정렬, `Pageable`, 조건 3개 이상 중 하나라도 있으면 의도가 드러나는 method 이름과 `@Query`를 사용한다.
+- repository method 이름은 SQL 조건 나열보다 호출자가 읽는 use case 의미를 우선한다.
 - paging, sorting은 service에서 `Pageable`, `PageRequest`, `Sort`로 조립한다.
 - JPA relationship, cascade, fetch 전략 변경은 high-impact 가능성이 있으므로 계획과 테스트를 동반한다.
 
@@ -131,6 +164,28 @@ public interface UserRepository extends JpaRepository<User, Long> {
 }
 ```
 
+복잡한 query 예시:
+
+```java
+public interface CandleRepository extends JpaRepository<Candle, Long> {
+
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.closeTime < :currentTime
+            order by c.openTime desc
+            """)
+    List<Candle> findRecentCompletedCandlesBefore(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("currentTime") LocalDateTime currentTime,
+            Pageable pageable
+    );
+}
+```
+
 ## Entity / Domain
 - Entity는 `@NoArgsConstructor(access = AccessLevel.PROTECTED)`, `@Getter`, `@Table`, `@Entity` 조합을 우선한다.
 - Entity class는 단수형, table name은 명시적인 복수형 snake_case를 사용한다. 예: `User` -> `users`, `OrderItem` -> `order_items`.
@@ -138,6 +193,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 - id field는 `Long id`와 `@Id`, `@GeneratedValue(strategy = GenerationType.IDENTITY)`를 우선 사용한다.
 - Entity field는 외부에서 직접 변경하지 못하게 둔다.
 - 생성은 private constructor와 static factory method를 우선한다.
+- 단순 생성은 `create`, 상태나 행위 의미가 있으면 `open`, `marketExecuted`처럼 도메인 의미가 드러나는 이름을 사용한다.
 - 상태 변경은 의미 있는 domain method로 표현한다.
 - `@ManyToOne`은 `fetch = FetchType.LAZY`를 사용한다.
 - 도메인 불변식은 entity factory method, private constructor, update method에서 검증한다.
