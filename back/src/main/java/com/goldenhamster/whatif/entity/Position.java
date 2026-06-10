@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -22,6 +23,8 @@ import lombok.NoArgsConstructor;
 @Table(name = "positions")
 @Entity
 public class Position {
+
+    private static final int PRICE_SCALE = 8;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -75,4 +78,67 @@ public class Position {
     private LocalDateTime openedAt;
 
     private LocalDateTime closedAt;
+
+    private Position(
+            User user,
+            Asset asset,
+            Simulation simulation,
+            PositionSide side,
+            BigDecimal quantity,
+            BigDecimal entryPrice,
+            int leverage,
+            BigDecimal margin,
+            BigDecimal liquidationPrice,
+            PositionStatus status,
+            LocalDateTime openedAt
+    ) {
+        this.user = user;
+        this.asset = asset;
+        this.simulation = simulation;
+        this.side = side;
+        this.quantity = quantity;
+        this.entryPrice = entryPrice;
+        this.leverage = leverage;
+        this.margin = margin;
+        this.liquidationPrice = liquidationPrice;
+        this.status = status;
+        this.openedAt = openedAt;
+    }
+
+    public static Position open(
+            User user,
+            Asset asset,
+            Simulation simulation,
+            PositionSide side,
+            BigDecimal quantity,
+            BigDecimal entryPrice,
+            int leverage,
+            BigDecimal margin,
+            LocalDateTime openedAt
+    ) {
+        BigDecimal liquidationPrice = calculateLiquidationPrice(side, entryPrice, leverage);
+        return new Position(
+                user,
+                asset,
+                simulation,
+                side,
+                quantity,
+                entryPrice,
+                leverage,
+                margin,
+                liquidationPrice,
+                PositionStatus.OPEN,
+                openedAt
+        );
+    }
+
+    private static BigDecimal calculateLiquidationPrice(PositionSide side, BigDecimal entryPrice, int leverage) {
+        BigDecimal leverageRate = BigDecimal.ONE.divide(BigDecimal.valueOf(leverage), 16, RoundingMode.HALF_UP);
+        if (side == PositionSide.LONG) {
+            return entryPrice.multiply(BigDecimal.ONE.subtract(leverageRate))
+                    .setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+        }
+        return entryPrice.multiply(BigDecimal.ONE.add(leverageRate))
+                .setScale(PRICE_SCALE, RoundingMode.HALF_UP);
+    }
 }

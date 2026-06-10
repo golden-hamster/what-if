@@ -42,6 +42,20 @@ class ExceptionHierarchyTest {
     }
 
     @Test
+    void 주문_요청_예외는_bad_request_예외로_처리된다() {
+        assertThat(new InvalidOrderRequestException("지원하지 않는 레버리지입니다."))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(new InsufficientBalanceException())
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void 열린_포지션_충돌_예외는_conflict_예외로_처리된다() {
+        assertThat(new OpenPositionAlreadyExistsException())
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
     void 대표_예외는_기본_메시지를_가진다() {
         assertThat(new BadRequestException()).hasMessage("잘못된 요청입니다.");
         assertThat(new UnauthorizedException()).hasMessage("인증이 필요합니다.");

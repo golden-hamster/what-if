@@ -1,5 +1,6 @@
 package com.goldenhamster.whatif.entity;
 
+import com.goldenhamster.whatif.exception.InsufficientBalanceException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -44,5 +45,13 @@ public class Account extends BaseEntity {
 
     public static Account createInitial(User user, BigDecimal initialBalance) {
         return new Account(user, initialBalance, ZERO_BALANCE);
+    }
+
+    public void withdrawAvailableBalance(BigDecimal amount) {
+        if (availableBalance.compareTo(amount) < 0) {
+            throw new InsufficientBalanceException();
+        }
+
+        availableBalance = availableBalance.subtract(amount);
     }
 }

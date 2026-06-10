@@ -1,0 +1,35 @@
+package com.goldenhamster.whatif.controller;
+
+import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
+import com.goldenhamster.whatif.dto.order.response.MarketOrderResponse;
+import com.goldenhamster.whatif.security.AuthUser;
+import com.goldenhamster.whatif.service.OrderService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RequiredArgsConstructor
+@RequestMapping("/api/orders")
+@RestController
+public class OrderController {
+
+    private final OrderService orderService;
+
+    @PostMapping("/market")
+    public ResponseEntity<ApiResponse<MarketOrderResponse>> createMarketOrder(
+            @AuthenticationPrincipal AuthUser authUser,
+            @Valid @RequestBody MarketOrderCreateRequest request
+    ) {
+        MarketOrderResponse response = orderService.createMarketOrder(authUser.id(), request);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(ApiResponse.created(response));
+    }
+}

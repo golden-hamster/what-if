@@ -69,4 +69,59 @@ public class Order extends BaseEntity {
     private LocalDateTime executedAt;
 
     private LocalDateTime cancelledAt;
+
+    private Order(
+            User user,
+            Asset asset,
+            Simulation simulation,
+            OrderType orderType,
+            OrderSide side,
+            BigDecimal quantity,
+            int leverage,
+            BigDecimal limitPrice,
+            BigDecimal executedPrice,
+            BigDecimal margin,
+            OrderStatus status,
+            LocalDateTime executedAt
+    ) {
+        this.user = user;
+        this.asset = asset;
+        this.simulation = simulation;
+        this.orderType = orderType;
+        this.side = side;
+        this.quantity = quantity;
+        this.leverage = leverage;
+        this.limitPrice = limitPrice;
+        this.executedPrice = executedPrice;
+        this.margin = margin;
+        this.status = status;
+        this.executedAt = executedAt;
+    }
+
+    public static Order marketExecuted(
+            User user,
+            Asset asset,
+            Simulation simulation,
+            OrderSide side,
+            BigDecimal quantity,
+            int leverage,
+            BigDecimal executedPrice,
+            BigDecimal margin,
+            LocalDateTime executedAt
+    ) {
+        return new Order(
+                user,
+                asset,
+                simulation,
+                OrderType.MARKET,
+                side,
+                quantity,
+                leverage,
+                null,
+                executedPrice,
+                margin,
+                OrderStatus.EXECUTED,
+                executedAt
+        );
+    }
 }
