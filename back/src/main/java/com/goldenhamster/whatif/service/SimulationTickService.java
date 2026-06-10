@@ -23,31 +23,29 @@ public class SimulationTickService {
     private final SimulationRepository simulationRepository;
     private final CandleQueryService candleQueryService;
 
-    public void ensureSimulationExists(Long userId) {
+    public void validateSimulationExists(Long userId) {
         if (simulationRepository.findByUserId(userId).isEmpty()) {
             throw new SimulationNotFoundException();
         }
     }
 
     public SimulationStreamClockSnapshot getStreamClockSnapshot(Long userId) {
-        Simulation simulation = getSimulation(userId);
+        Simulation simulation = getSimulationOrThrow(userId);
         return new SimulationStreamClockSnapshot(
                 simulation.getCurrentTime(),
-                getNextCandleAvailableTime(simulation)
+                findNextCandleAvailableTime(simulation)
         );
     }
 
-    public Optional<LocalDateTime> getNextCandleAvailableTime(Long userId) {
-        Simulation simulation = getSimulation(userId);
-        return getNextCandleAvailableTime(simulation);
+    public Optional<LocalDateTime> findNextCandleAvailableTime(Long userId) {
+        Simulation simulation = getSimulationOrThrow(userId);
+        return findNextCandleAvailableTime(simulation);
     }
 
-    public Optional<SimulationTickResult> prepareNextTick(Long userId, int speed) {
-        SimulationPlaybackSpeed.validate(speed);
-
-        Simulation simulation = getSimulation(userId);
+    public Optional<SimulationTickResult> prepareNextTick(Long userId) {
+        Simulation simulation = getSimulationOrThrow(userId);
         String assetSymbol = simulation.getAsset().getSymbol();
-        List<Candle> candles = candleQueryService.getNextCandlesFrom(
+        List<Candle> candles = candleQueryService.findNextCandlesFrom(
                 assetSymbol,
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime(),
@@ -57,37 +55,36 @@ public class SimulationTickService {
             return Optional.empty();
         }
 
-        int firstSequence = getNextSequence(simulation, assetSymbol);
+        int firstSequence = calculateNextSequence(simulation, assetSymbol);
         Candle lastCandle = candles.get(candles.size() - 1);
         return Optional.of(new SimulationTickResult(
                 BASE_TIMEFRAME,
-                speed,
                 firstSequence,
                 candles,
-                getCandleAvailableTime(lastCandle)
+                calculateCandleAvailableTime(lastCandle)
         ));
     }
 
     @Transactional
     public void completeTick(Long userId, LocalDateTime checkpointTime) {
-        Simulation simulation = getSimulation(userId);
-        simulation.advanceTo(checkpointTime);
+        Simulation simulation = getSimulationOrThrow(userId);
+        simulation.changeCurrentTime(checkpointTime);
     }
 
-    private Simulation getSimulation(Long userId) {
+    private Simulation getSimulationOrThrow(Long userId) {
         return simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
     }
 
-    private Optional<LocalDateTime> getNextCandleAvailableTime(Simulation simulation) {
-        return candleQueryService.getNextCandleFrom(
+    private Optional<LocalDateTime> findNextCandleAvailableTime(Simulation simulation) {
+        return candleQueryService.findNextCandleFrom(
                 simulation.getAsset().getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime()
-        ).map(this::getCandleAvailableTime);
+        ).map(this::calculateCandleAvailableTime);
     }
 
-    private int getNextSequence(Simulation simulation, String assetSymbol) {
+    private int calculateNextSequence(Simulation simulation, String assetSymbol) {
         long exposedCount = candleQueryService.countCompletedCandlesBetween(
                 assetSymbol,
                 BASE_TIMEFRAME,
@@ -97,7 +94,7 @@ public class SimulationTickService {
         return Math.toIntExact(exposedCount + 1);
     }
 
-    private LocalDateTime getCandleAvailableTime(Candle candle) {
+    private LocalDateTime calculateCandleAvailableTime(Candle candle) {
         return candle.getOpenTime().plusMinutes(BASE_TIMEFRAME_MINUTES);
     }
 }

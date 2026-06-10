@@ -54,16 +54,16 @@ class SimulationStreamSession {
 
     synchronized void changeSpeed(int speed, long nowMillis) {
         SimulationPlaybackSpeed.validate(speed);
-        this.baseSimulationTime = getTargetSimulationTime(nowMillis);
+        this.baseSimulationTime = calculateCurrentSimulationTime(nowMillis);
         this.baseRealTimeMillis = nowMillis;
         this.speed = speed;
     }
 
-    synchronized boolean canAdvance(long nowMillis) {
+    synchronized boolean canSendNextCandle(long nowMillis) {
         if (nextCandleAvailableTime == null) {
             return false;
         }
-        return !getTargetSimulationTime(nowMillis).isBefore(nextCandleAvailableTime);
+        return !calculateCurrentSimulationTime(nowMillis).isBefore(nextCandleAvailableTime);
     }
 
     synchronized void updateNextCandleAvailableTime(Optional<LocalDateTime> nextCandleAvailableTime) {
@@ -74,7 +74,7 @@ class SimulationStreamSession {
         return nextCandleAvailableTime != null;
     }
 
-    private LocalDateTime getTargetSimulationTime(long nowMillis) {
+    private LocalDateTime calculateCurrentSimulationTime(long nowMillis) {
         long elapsedMillis = Math.max(0L, nowMillis - baseRealTimeMillis);
         return baseSimulationTime.plus(Duration.ofMillis(elapsedMillis).multipliedBy(speed));
     }

@@ -23,9 +23,9 @@ class SimulationStreamSessionTest {
                 1_000L
         );
 
-        assertThat(session.canAdvance(60_999L)).isFalse();
-        assertThat(session.canAdvance(600_999L)).isFalse();
-        assertThat(session.canAdvance(601_000L)).isTrue();
+        assertThat(session.canSendNextCandle(60_999L)).isFalse();
+        assertThat(session.canSendNextCandle(600_999L)).isFalse();
+        assertThat(session.canSendNextCandle(601_000L)).isTrue();
     }
 
     @Test
@@ -40,8 +40,8 @@ class SimulationStreamSessionTest {
 
         session.changeSpeed(30, 1_000L);
 
-        assertThat(session.canAdvance(2_999L)).isFalse();
-        assertThat(session.canAdvance(3_000L)).isTrue();
+        assertThat(session.canSendNextCandle(2_999L)).isFalse();
+        assertThat(session.canSendNextCandle(3_000L)).isTrue();
     }
 
     @Test
@@ -56,8 +56,8 @@ class SimulationStreamSessionTest {
 
         session.changeSpeed(30, 31_000L);
 
-        assertThat(session.canAdvance(31_999L)).isFalse();
-        assertThat(session.canAdvance(32_000L)).isTrue();
+        assertThat(session.canSendNextCandle(31_999L)).isFalse();
+        assertThat(session.canSendNextCandle(32_000L)).isTrue();
     }
 
     @Test
@@ -70,12 +70,12 @@ class SimulationStreamSessionTest {
                 1_000L
         );
 
-        assertThat(session.canAdvance(61_000L)).isTrue();
+        assertThat(session.canSendNextCandle(61_000L)).isTrue();
 
         session.updateNextCandleAvailableTime(Optional.of(time(2)));
 
-        assertThat(session.canAdvance(61_999L)).isFalse();
-        assertThat(session.canAdvance(121_000L)).isTrue();
+        assertThat(session.canSendNextCandle(61_999L)).isFalse();
+        assertThat(session.canSendNextCandle(121_000L)).isTrue();
     }
 
     @Test
@@ -88,7 +88,7 @@ class SimulationStreamSessionTest {
                 1_000L
         );
 
-        assertThat(session.canAdvance(1_000_000L)).isFalse();
+        assertThat(session.canSendNextCandle(1_000_000L)).isFalse();
     }
 
     private LocalDateTime time(int minute) {

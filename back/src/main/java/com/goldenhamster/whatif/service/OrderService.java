@@ -57,7 +57,7 @@ public class OrderService {
         Asset asset = simulation.getAsset();
         validateNoOpenPosition(simulation.getId());
 
-        Candle executionCandle = candleQueryService.getLatestCompletedCandleBefore(
+        Candle executionCandle = candleQueryService.findLatestCompletedCandleBefore(
                 asset.getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime()

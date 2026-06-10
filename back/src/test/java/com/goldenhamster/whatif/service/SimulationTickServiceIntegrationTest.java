@@ -1,14 +1,12 @@
 package com.goldenhamster.whatif.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
-import com.goldenhamster.whatif.exception.InvalidSimulationPlaybackSpeedException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -65,12 +63,11 @@ class SimulationTickServiceIntegrationTest {
                 new BigDecimal("100000.00000000")
         ));
 
-        Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(user.getId(), 5);
+        Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(user.getId());
 
         assertThat(optionalTickResult).isPresent();
         SimulationTickResult tickResult = optionalTickResult.orElseThrow();
         assertThat(tickResult.timeframe()).isEqualTo("1m");
-        assertThat(tickResult.speed()).isEqualTo(5);
         assertThat(tickResult.firstSequence()).isEqualTo(1);
         assertThat(tickResult.candles()).hasSize(1);
         assertThat(tickResult.candles()).extracting("openPrice")
@@ -93,7 +90,7 @@ class SimulationTickServiceIntegrationTest {
                 start,
                 new BigDecimal("100000.00000000")
         ));
-        SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId(), 5).orElseThrow();
+        SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId()).orElseThrow();
 
         simulationTickService.completeTick(user.getId(), tickResult.checkpointTime());
 
@@ -112,9 +109,9 @@ class SimulationTickServiceIntegrationTest {
                 start,
                 new BigDecimal("100000.00000000")
         ));
-        simulation.advanceTo(start.plusMinutes(1));
+        simulation.changeCurrentTime(start.plusMinutes(1));
 
-        Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(user.getId(), 1);
+        Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(user.getId());
 
         assertThat(optionalTickResult).isEmpty();
     }
@@ -154,21 +151,12 @@ class SimulationTickServiceIntegrationTest {
                 start,
                 new BigDecimal("100000.00000000")
         ));
-        SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId(), 5).orElseThrow();
+        SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId()).orElseThrow();
         simulationTickService.completeTick(user.getId(), tickResult.checkpointTime());
 
-        Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.getNextCandleAvailableTime(user.getId());
+        Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.findNextCandleAvailableTime(user.getId());
 
         assertThat(nextCandleAvailableTime).contains(start.plusMinutes(2));
-    }
-
-    @Test
-    void 지원하지_않는_배속이면_예외가_발생한다() {
-        User user = createUserWithAccount("tick-user-6");
-
-        assertThatThrownBy(() -> simulationTickService.prepareNextTick(user.getId(), 2))
-                .isInstanceOf(InvalidSimulationPlaybackSpeedException.class)
-                .hasMessage("지원하지 않는 배속입니다.");
     }
 
     private User createUserWithAccount(String username) {

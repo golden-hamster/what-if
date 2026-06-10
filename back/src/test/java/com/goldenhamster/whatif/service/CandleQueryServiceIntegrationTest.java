@@ -40,7 +40,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        List<Candle> candles = candleQueryService.getCandles("BTC", "1m", start, start.plusMinutes(1));
+        List<Candle> candles = candleQueryService.findCandlesBetween("BTC", "1m", start, start.plusMinutes(1));
 
         assertThat(candles).hasSize(2);
         assertThat(candles).extracting(Candle::getOpenTime)
@@ -56,7 +56,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        CandleTimeRange timeRange = candleQueryService.getTimeRange("BTC", "1m").orElseThrow();
+        CandleTimeRange timeRange = candleQueryService.findTimeRange("BTC", "1m").orElseThrow();
 
         assertThat(timeRange.startTime()).isEqualTo(start);
         assertThat(timeRange.endTime()).isEqualTo(start.plusMinutes(1));
@@ -75,7 +75,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(3), start.plusMinutes(3).plusSeconds(59),
                 price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
 
-        List<Candle> candles = candleQueryService.getRecentCompletedCandlesBefore(
+        List<Candle> candles = candleQueryService.findRecentCompletedCandlesBefore(
                 "BTC",
                 "1m",
                 start.plusMinutes(3),
@@ -98,7 +98,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
                 price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
 
-        List<Candle> candles = candleQueryService.getNextCandlesFrom(
+        List<Candle> candles = candleQueryService.findNextCandlesFrom(
                 "BTC",
                 "1m",
                 start,

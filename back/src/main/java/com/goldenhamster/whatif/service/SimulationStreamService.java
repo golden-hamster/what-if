@@ -50,7 +50,7 @@ public class SimulationStreamService {
 
     public void changePlaybackSpeed(Long userId, int speed) {
         SimulationPlaybackSpeed.validate(speed);
-        simulationTickService.ensureSimulationExists(userId);
+        simulationTickService.validateSimulationExists(userId);
 
         SimulationStreamSession session = sessions.get(userId);
         if (session == null || !session.isRunning()) {
@@ -87,7 +87,7 @@ public class SimulationStreamService {
                     completeCurrent(session);
                     return;
                 }
-                if (!session.canAdvance(nowMillis)) {
+                if (!session.canSendNextCandle(nowMillis)) {
                     if (!sleepUntilNextPoll()) {
                         session.stop();
                     }
@@ -95,8 +95,7 @@ public class SimulationStreamService {
                 }
 
                 Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(
-                        session.getUserId(),
-                        session.getSpeed()
+                        session.getUserId()
                 );
                 if (optionalTickResult.isEmpty()) {
                     completeCurrent(session);
@@ -114,7 +113,7 @@ public class SimulationStreamService {
                 }
 
                 simulationTickService.completeTick(session.getUserId(), tickResult.checkpointTime());
-                Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.getNextCandleAvailableTime(
+                Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.findNextCandleAvailableTime(
                         session.getUserId()
                 );
                 session.updateNextCandleAvailableTime(nextCandleAvailableTime);
@@ -137,7 +136,7 @@ public class SimulationStreamService {
     private void send(SimulationStreamSession session, SimulationTickResult tickResult) {
         SimulationStreamResponse response = SimulationStreamResponse.of(
                 tickResult.timeframe(),
-                tickResult.speed(),
+                session.getSpeed(),
                 tickResult.firstSequence(),
                 tickResult.candles()
         );

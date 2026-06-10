@@ -6,7 +6,6 @@ import java.util.List;
 
 public record SimulationTickResult(
         String timeframe,
-        int speed,
         int firstSequence,
         List<Candle> candles,
         LocalDateTime checkpointTime
