@@ -9,7 +9,7 @@ public record SimulationTickResult(
         int speed,
         int firstSequence,
         List<Candle> candles,
-        LocalDateTime lastOpenTime
+        LocalDateTime checkpointTime
 ) {
 
     public SimulationTickResult {

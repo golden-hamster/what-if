@@ -71,11 +71,11 @@ class SimulationTickServiceIntegrationTest {
         SimulationTickResult tickResult = optionalTickResult.orElseThrow();
         assertThat(tickResult.timeframe()).isEqualTo("1m");
         assertThat(tickResult.speed()).isEqualTo(5);
-        assertThat(tickResult.firstSequence()).isEqualTo(2);
+        assertThat(tickResult.firstSequence()).isEqualTo(1);
         assertThat(tickResult.candles()).hasSize(1);
         assertThat(tickResult.candles()).extracting("openPrice")
-                .containsExactly(price("101"));
-        assertThat(tickResult.lastOpenTime()).isEqualTo(start.plusMinutes(1));
+                .containsExactly(price("100"));
+        assertThat(tickResult.checkpointTime()).isEqualTo(start.plusMinutes(1));
         assertThat(simulation.getCurrentTime()).isEqualTo(start);
     }
 
@@ -95,7 +95,7 @@ class SimulationTickServiceIntegrationTest {
         ));
         SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId(), 5).orElseThrow();
 
-        simulationTickService.completeTick(user.getId(), tickResult.lastOpenTime());
+        simulationTickService.completeTick(user.getId(), tickResult.checkpointTime());
 
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(1));
     }
@@ -106,12 +106,13 @@ class SimulationTickServiceIntegrationTest {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100");
-        simulationRepository.save(Simulation.create(
+        Simulation simulation = simulationRepository.save(Simulation.create(
                 user,
                 asset,
                 start,
                 new BigDecimal("100000.00000000")
         ));
+        simulation.advanceTo(start.plusMinutes(1));
 
         Optional<SimulationTickResult> optionalTickResult = simulationTickService.prepareNextTick(user.getId(), 1);
 
@@ -136,7 +137,7 @@ class SimulationTickServiceIntegrationTest {
         SimulationStreamClockSnapshot snapshot = simulationTickService.getStreamClockSnapshot(user.getId());
 
         assertThat(snapshot.currentTime()).isEqualTo(start);
-        assertThat(snapshot.nextCandleOpenTime()).contains(start.plusMinutes(1));
+        assertThat(snapshot.nextCandleAvailableTime()).contains(start.plusMinutes(1));
     }
 
     @Test
@@ -154,11 +155,11 @@ class SimulationTickServiceIntegrationTest {
                 new BigDecimal("100000.00000000")
         ));
         SimulationTickResult tickResult = simulationTickService.prepareNextTick(user.getId(), 5).orElseThrow();
-        simulationTickService.completeTick(user.getId(), tickResult.lastOpenTime());
+        simulationTickService.completeTick(user.getId(), tickResult.checkpointTime());
 
-        Optional<LocalDateTime> nextCandleOpenTime = simulationTickService.getNextCandleOpenTime(user.getId());
+        Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.getNextCandleAvailableTime(user.getId());
 
-        assertThat(nextCandleOpenTime).contains(start.plusMinutes(2));
+        assertThat(nextCandleAvailableTime).contains(start.plusMinutes(2));
     }
 
     @Test

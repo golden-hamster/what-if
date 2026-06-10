@@ -66,7 +66,7 @@ class SimulationServiceIntegrationTest {
         Simulation simulation = simulationRepository.findById(response.simulationId()).orElseThrow();
         assertThat(simulation.getUser().getId()).isEqualTo(user.getId());
         assertThat(simulation.getAsset().getSymbol()).isEqualTo("BTC");
-        assertThat(simulation.getStartTime()).isBetween(start, start.plusMinutes(10));
+        assertThat(simulation.getStartTime()).isBetween(start.plusMinutes(1), start.plusMinutes(10));
         assertThat(simulation.getCurrentTime()).isEqualTo(simulation.getStartTime());
         assertThat(simulation.getStatus()).isEqualTo(SimulationStatus.ACTIVE);
         assertThat(simulation.getInitialAsset()).isEqualByComparingTo("100000.00000000");
@@ -127,7 +127,7 @@ class SimulationServiceIntegrationTest {
         simulationRepository.save(Simulation.create(
                 user,
                 asset,
-                start.plusMinutes(2),
+                start.plusMinutes(3),
                 new BigDecimal("100000.00000000")
         ));
 

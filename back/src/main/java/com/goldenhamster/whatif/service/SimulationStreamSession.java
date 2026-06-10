@@ -14,7 +14,7 @@ class SimulationStreamSession {
     private LocalDateTime baseSimulationTime;
     private long baseRealTimeMillis;
     private int speed;
-    private LocalDateTime nextCandleOpenTime;
+    private LocalDateTime nextCandleAvailableTime;
 
     SimulationStreamSession(
             Long userId,
@@ -22,14 +22,14 @@ class SimulationStreamSession {
             SimulationStreamClockSnapshot snapshot,
             long startedAtMillis
     ) {
-        this(userId, emitter, snapshot.currentTime(), snapshot.nextCandleOpenTime(), startedAtMillis);
+        this(userId, emitter, snapshot.currentTime(), snapshot.nextCandleAvailableTime(), startedAtMillis);
     }
 
     SimulationStreamSession(
             Long userId,
             SseEmitter emitter,
             LocalDateTime baseSimulationTime,
-            Optional<LocalDateTime> nextCandleOpenTime,
+            Optional<LocalDateTime> nextCandleAvailableTime,
             long baseRealTimeMillis
     ) {
         this.userId = userId;
@@ -37,7 +37,7 @@ class SimulationStreamSession {
         this.baseSimulationTime = baseSimulationTime;
         this.baseRealTimeMillis = baseRealTimeMillis;
         this.speed = SimulationPlaybackSpeed.DEFAULT_VALUE;
-        this.nextCandleOpenTime = nextCandleOpenTime.orElse(null);
+        this.nextCandleAvailableTime = nextCandleAvailableTime.orElse(null);
     }
 
     Long getUserId() {
@@ -60,18 +60,18 @@ class SimulationStreamSession {
     }
 
     synchronized boolean canAdvance(long nowMillis) {
-        if (nextCandleOpenTime == null) {
+        if (nextCandleAvailableTime == null) {
             return false;
         }
-        return !getTargetSimulationTime(nowMillis).isBefore(nextCandleOpenTime);
+        return !getTargetSimulationTime(nowMillis).isBefore(nextCandleAvailableTime);
     }
 
-    synchronized void updateNextCandleOpenTime(Optional<LocalDateTime> nextCandleOpenTime) {
-        this.nextCandleOpenTime = nextCandleOpenTime.orElse(null);
+    synchronized void updateNextCandleAvailableTime(Optional<LocalDateTime> nextCandleAvailableTime) {
+        this.nextCandleAvailableTime = nextCandleAvailableTime.orElse(null);
     }
 
     synchronized boolean hasNextCandle() {
-        return nextCandleOpenTime != null;
+        return nextCandleAvailableTime != null;
     }
 
     private LocalDateTime getTargetSimulationTime(long nowMillis) {

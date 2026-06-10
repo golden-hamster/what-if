@@ -31,31 +31,31 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             LocalDateTime openTime
     );
 
-    Optional<Candle> findFirstByAssetSymbolAndTimeframeAndOpenTimeGreaterThanOrderByOpenTimeAsc(
+    Optional<Candle> findFirstByAssetSymbolAndTimeframeAndCloseTimeLessThanOrderByCloseTimeDesc(
             String assetSymbol,
             String timeframe,
-            LocalDateTime openTime
+            LocalDateTime closeTime
     );
 
-    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeLessThanEqualOrderByOpenTimeDesc(
+    List<Candle> findByAssetSymbolAndTimeframeAndCloseTimeLessThanOrderByOpenTimeDesc(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime closeTime,
+            Pageable pageable
+    );
+
+    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualOrderByOpenTimeAsc(
             String assetSymbol,
             String timeframe,
             LocalDateTime openTime,
             Pageable pageable
     );
 
-    List<Candle> findByAssetSymbolAndTimeframeAndOpenTimeGreaterThanOrderByOpenTimeAsc(
-            String assetSymbol,
-            String timeframe,
-            LocalDateTime openTime,
-            Pageable pageable
-    );
-
-    long countByAssetSymbolAndTimeframeAndOpenTimeBetween(
+    long countByAssetSymbolAndTimeframeAndOpenTimeGreaterThanEqualAndCloseTimeLessThan(
             String assetSymbol,
             String timeframe,
             LocalDateTime startTime,
-            LocalDateTime endTime
+            LocalDateTime currentTime
     );
 
     @Query("""

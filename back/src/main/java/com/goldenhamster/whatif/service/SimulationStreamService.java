@@ -108,18 +108,17 @@ public class SimulationStreamService {
                     return;
                 }
 
-                // SSE 전송 성공 후에만 사용자가 확인한 시뮬레이션 시간으로 갱신한다.
                 send(session, tickResult);
                 if (!isCurrentAndRunning(session)) {
                     return;
                 }
 
-                simulationTickService.completeTick(session.getUserId(), tickResult.lastOpenTime());
-                Optional<LocalDateTime> nextCandleOpenTime = simulationTickService.getNextCandleOpenTime(
+                simulationTickService.completeTick(session.getUserId(), tickResult.checkpointTime());
+                Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.getNextCandleAvailableTime(
                         session.getUserId()
                 );
-                session.updateNextCandleOpenTime(nextCandleOpenTime);
-                if (nextCandleOpenTime.isEmpty()) {
+                session.updateNextCandleAvailableTime(nextCandleAvailableTime);
+                if (nextCandleAvailableTime.isEmpty()) {
                     completeCurrent(session);
                     return;
                 }
