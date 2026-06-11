@@ -4,6 +4,7 @@ import com.goldenhamster.whatif.dto.ApiResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationPlaybackSpeedRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.SimulationService;
 import com.goldenhamster.whatif.service.SimulationStreamService;
@@ -45,6 +46,14 @@ public class SimulationController {
             @RequestParam(defaultValue = "100") int limit
     ) {
         SimulationCandlesResponse response = simulationService.getMySimulationCandles(authUser.id(), timeframe, limit);
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/me/trading")
+    public ResponseEntity<ApiResponse<SimulationTradingResponse>> getMySimulationTrading(
+            @AuthenticationPrincipal AuthUser authUser
+    ) {
+        SimulationTradingResponse response = simulationService.getMySimulationTrading(authUser.id());
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
