@@ -12,8 +12,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
+import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
+import com.goldenhamster.whatif.repository.SimulationRepository;
+import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -46,6 +50,12 @@ class SimulationApiE2ETest {
 
     @Autowired
     private CandleRepository candleRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private SimulationRepository simulationRepository;
 
     @Test
     void token이_없으면_simulation을_생성할_수_없다() throws Exception {
@@ -294,6 +304,89 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
+    @Test
+    void token이_없으면_simulation_trading_상태를_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/simulations/me/trading")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void simulation이_없으면_simulation_trading_조회는_404를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(get("/api/simulations/me/trading")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 열린_position이_없으면_simulation_trading_상태에서_position은_null이고_orders는_빈_배열이다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, firstOpenTime);
+        saveCandle(asset, firstOpenTime.plusMinutes(1));
+        createSimulation(token);
+
+        mockMvc.perform(get("/api/simulations/me/trading")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.account.availableBalance").isNumber())
+                .andExpect(jsonPath("$.data.account.lockedBalance").isNumber())
+                .andExpect(jsonPath("$.data.position").value(nullValue()))
+                .andExpect(jsonPath("$.data.orders").isArray())
+                .andExpect(jsonPath("$.data.orders.length()").value(0));
+    }
+
+    @Test
+    void 열린_position과_최근_주문을_simulation_trading_상태로_조회한다() throws Exception {
+        String username = uniqueUsername();
+        String token = signupAndExtractToken(username, "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondOpenTime = firstOpenTime.plusMinutes(1);
+        saveCandle(asset, firstOpenTime, "100.00000000");
+        saveCandle(asset, secondOpenTime, "110.00000000");
+        createSimulation(token);
+        createMarketOrder(token, "BUY", "1000.00000000", 10);
+        changeSimulationCurrentTime(username, secondOpenTime.plusMinutes(1));
+
+        mockMvc.perform(get("/api/simulations/me/trading")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.account.availableBalance").value(99000.00000000))
+                .andExpect(jsonPath("$.data.account.lockedBalance").value(0.00000000))
+                .andExpect(jsonPath("$.data.position.side").value("LONG"))
+                .andExpect(jsonPath("$.data.position.quantity").value(100.00000000))
+                .andExpect(jsonPath("$.data.position.entryPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.position.liquidationPrice").value(90.00000000))
+                .andExpect(jsonPath("$.data.position.margin").value(1000.00000000))
+                .andExpect(jsonPath("$.data.position.leverage").value(10))
+                .andExpect(jsonPath("$.data.position.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.position.unrealizedPnl").value(1000.00000000))
+                .andExpect(jsonPath("$.data.position.profitRate").value(100.0000))
+                .andExpect(jsonPath("$.data.orders.length()").value(1))
+                .andExpect(jsonPath("$.data.orders[0].orderType").value("MARKET"))
+                .andExpect(jsonPath("$.data.orders[0].side").value("BUY"))
+                .andExpect(jsonPath("$.data.orders[0].quantity").value(100.00000000))
+                .andExpect(jsonPath("$.data.orders[0].leverage").value(10))
+                .andExpect(jsonPath("$.data.orders[0].executedPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.orders[0].margin").value(1000.00000000))
+                .andExpect(jsonPath("$.data.orders[0].status").value("EXECUTED"))
+                .andExpect(jsonPath("$.data.orders[0].executedAt").value("2021-01-01T00:01:00"));
+    }
+
     private String signupAndExtractToken(String username, String password, String nickname) throws Exception {
         SignupRequest request = new SignupRequest(username, password, nickname);
         MvcResult result = mockMvc.perform(post("/api/auth/signup")
@@ -306,16 +399,49 @@ class SimulationApiE2ETest {
         return root.path("data").path("accessToken").asText();
     }
 
+    private void createSimulation(String token) throws Exception {
+        mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+    }
+
+    private void createMarketOrder(String token, String side, String margin, int leverage) throws Exception {
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "%s",
+                                  "margin": %s,
+                                  "leverage": %d
+                                }
+                                """.formatted(side, margin, leverage)))
+                .andExpect(status().isCreated());
+    }
+
+    private void changeSimulationCurrentTime(String username, LocalDateTime currentTime) {
+        User user = userRepository.findByUsername(username).orElseThrow();
+        Simulation simulation = simulationRepository.findByUserId(user.getId()).orElseThrow();
+        simulation.changeCurrentTime(currentTime);
+        simulationRepository.saveAndFlush(simulation);
+    }
+
     private void saveCandle(Asset asset, LocalDateTime openTime) {
+        saveCandle(asset, openTime, "100.5");
+    }
+
+    private void saveCandle(Asset asset, LocalDateTime openTime, String closePrice) {
+        BigDecimal close = price(closePrice);
         candleRepository.save(Candle.create(
                 asset,
                 "1m",
                 openTime,
                 openTime.plusSeconds(59),
-                price("100"),
-                price("101"),
-                price("99"),
-                price("100.5"),
+                close,
+                close.add(BigDecimal.ONE),
+                close.subtract(BigDecimal.ONE),
+                close,
                 price("10"),
                 price("1000")
         ));

@@ -1,10 +1,16 @@
 package com.goldenhamster.whatif.service;
 
-import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingPositionResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
+import com.goldenhamster.whatif.entity.Order;
+import com.goldenhamster.whatif.entity.Position;
+import com.goldenhamster.whatif.entity.PositionSide;
+import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
@@ -17,15 +23,19 @@ import com.goldenhamster.whatif.exception.UserNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
+import com.goldenhamster.whatif.repository.OrderRepository;
+import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,11 +48,17 @@ public class SimulationService {
     private static final String BASE_TIMEFRAME = "1m";
     private static final int MIN_CANDLE_LIMIT = 1;
     private static final int MAX_CANDLE_LIMIT = 500;
+    private static final int RECENT_ORDER_LIMIT = 20;
+    private static final int MONEY_SCALE = 8;
+    private static final int PROFIT_RATE_SCALE = 4;
+    private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
 
     private final UserRepository userRepository;
     private final AccountRepository accountRepository;
     private final AssetRepository assetRepository;
     private final CandleRepository candleRepository;
+    private final OrderRepository orderRepository;
+    private final PositionRepository positionRepository;
     private final SimulationRepository simulationRepository;
     private final CandleQueryService candleQueryService;
 
@@ -70,6 +86,23 @@ public class SimulationService {
         }
 
         return SimulationCandlesResponse.of(timeframe, candles);
+    }
+
+    public SimulationTradingResponse getMySimulationTrading(Long userId) {
+        Simulation simulation = simulationRepository.findByUserId(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+        Account account = accountRepository.findByUserId(userId)
+                .orElseThrow(AccountNotFoundException::new);
+        SimulationTradingPositionResponse position = positionRepository
+                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .map(openPosition -> toTradingPositionResponse(simulation, openPosition))
+                .orElse(null);
+        List<Order> orders = orderRepository.findRecentOrdersBySimulationId(
+                simulation.getId(),
+                PageRequest.of(0, RECENT_ORDER_LIMIT)
+        );
+
+        return SimulationTradingResponse.of(account, position, orders);
     }
 
     @Transactional
@@ -146,5 +179,38 @@ public class SimulationService {
 
         long offset = ThreadLocalRandom.current().nextLong(minutes + 1);
         return startTime.plusMinutes(offset);
+    }
+
+    private SimulationTradingPositionResponse toTradingPositionResponse(Simulation simulation, Position position) {
+        BigDecimal currentPrice = candleQueryService.findLatestCompletedCandleBefore(
+                simulation.getAsset().getSymbol(),
+                BASE_TIMEFRAME,
+                simulation.getCurrentTime()
+        ).orElseThrow(() -> new CandleDataNotFoundException("포지션 평가에 사용할 캔들 데이터가 없습니다."))
+                .getClosePrice();
+
+        BigDecimal unrealizedPnl = calculateUnrealizedPnl(position, currentPrice);
+        return SimulationTradingPositionResponse.of(
+                position,
+                unrealizedPnl,
+                calculateProfitRate(unrealizedPnl, position.getMargin())
+        );
+    }
+
+    private BigDecimal calculateUnrealizedPnl(Position position, BigDecimal currentPrice) {
+        if (position.getSide() == PositionSide.LONG) {
+            return currentPrice.subtract(position.getEntryPrice())
+                    .multiply(position.getQuantity())
+                    .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        }
+        return position.getEntryPrice().subtract(currentPrice)
+                .multiply(position.getQuantity())
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateProfitRate(BigDecimal unrealizedPnl, BigDecimal margin) {
+        return unrealizedPnl.divide(margin, 8, RoundingMode.HALF_UP)
+                .multiply(PERCENT)
+                .setScale(PROFIT_RATE_SCALE, RoundingMode.HALF_UP);
     }
 }
