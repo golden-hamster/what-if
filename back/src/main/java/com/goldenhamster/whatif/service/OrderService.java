@@ -16,6 +16,7 @@ import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InvalidOrderRequestException;
+import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.OrderRepository;
@@ -83,6 +84,44 @@ public class OrderService {
                         executedPrice,
                         request
                 ));
+    }
+
+    @Transactional
+    public MarketOrderResponse closeAllPosition(Long userId) {
+        Simulation simulation = simulationRepository.findByUserId(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+        Account account = accountRepository.findByUserId(userId)
+                .orElseThrow(AccountNotFoundException::new);
+        Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElseThrow(OpenPositionNotFoundException::new);
+        Candle executionCandle = candleQueryService.findLatestCompletedCandleBefore(
+                simulation.getAsset().getSymbol(),
+                BASE_TIMEFRAME,
+                simulation.getCurrentTime()
+        ).orElseThrow(() -> new CandleDataNotFoundException("주문 체결에 사용할 캔들 데이터가 없습니다."));
+
+        BigDecimal executedPrice = executionCandle.getClosePrice();
+        BigDecimal orderQuantity = position.getQuantity();
+        BigDecimal orderMargin = position.getMargin();
+        Order order = orderRepository.save(Order.marketExecuted(
+                simulation.getUser(),
+                simulation.getAsset(),
+                simulation,
+                oppositeSide(position.getSide()),
+                orderQuantity,
+                position.getLeverage(),
+                executedPrice,
+                orderMargin,
+                simulation.getCurrentTime()
+        ));
+        PositionCloseResult closeResult = position.closeBy(
+                orderQuantity,
+                executedPrice,
+                simulation.getCurrentTime()
+        );
+        account.depositAvailableBalance(closeResult.closedMargin().add(closeResult.realizedPnl()));
+
+        return MarketOrderResponse.of(order, position, closeResult);
     }
 
     private MarketOrderResponse openNewPosition(
@@ -254,6 +293,13 @@ public class OrderService {
     private BigDecimal calculateMargin(BigDecimal quantity, int leverage, BigDecimal executedPrice) {
         return quantity.multiply(executedPrice)
                 .divide(BigDecimal.valueOf(leverage), QUANTITY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private OrderSide oppositeSide(PositionSide positionSide) {
+        if (positionSide == PositionSide.LONG) {
+            return OrderSide.SELL;
+        }
+        return OrderSide.BUY;
     }
 
     private void validateOrderQuantity(BigDecimal quantity) {
