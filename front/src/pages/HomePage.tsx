@@ -1,27 +1,44 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../shared/auth/useAuth'
+import { UserMenu } from '../shared/components/UserMenu'
 
-const marketRows = [
-  { label: 'Market', price: 'BTCUSDT', change: 'Historical', tone: 'neutral' },
-  { label: 'Timeframe', price: '1m', change: 'Ready', tone: 'accent' },
-  { label: 'Mode', price: 'One-way', change: 'Single open position', tone: 'positive' },
+const visualCandles = [
+  { height: 44, offset: 44, tone: 'up' },
+  { height: 72, offset: 18, tone: 'up' },
+  { height: 56, offset: 34, tone: 'down' },
+  { height: 96, offset: 8, tone: 'down' },
+  { height: 64, offset: 38, tone: 'up' },
+  { height: 110, offset: 0, tone: 'up' },
+  { height: 78, offset: 28, tone: 'down' },
+  { height: 52, offset: 58, tone: 'up' },
 ]
 
-const simulationRows = [
-  { label: 'Initial balance', value: '100,000 USD' },
-  { label: 'Leverage', value: '1x to 100x' },
-  { label: 'Flow', value: 'Start or continue your simulation' },
+const flowItems = [
+  {
+    title: '어느 날인지 모른 채 시작',
+    description: '랜덤으로 선택된 BTCUSDT 과거 구간에 들어가지만, 실제 날짜는 가려집니다.',
+  },
+  {
+    title: '차트와 거래량만 믿고 결정',
+    description: '뉴스도, 연도도 없습니다. 눈앞의 캔들 흐름만 보고 진입과 정리를 선택합니다.',
+  },
+  {
+    title: '포지션을 끝까지 관리',
+    description: '현재 포지션과 계좌 상태를 보며 더 버틸지, 정리할지 직접 판단합니다.',
+  },
 ]
+
+const featureItems = ['날짜 비공개 과거 구간', '1x · 5x · 10x · 30x 진행', '한 번에 하나의 포지션']
 
 export function HomePage() {
   const { isAuthenticated } = useAuth()
   const primaryLink = isAuthenticated ? '/simulation' : '/auth'
-  const primaryText = isAuthenticated ? '시뮬레이션으로 이동' : '로그인하고 시작'
+  const primaryText = isAuthenticated ? '이어 하러 가기' : '시작하러 가기'
 
   return (
     <main className="app-shell">
       <header className="app-header">
-        <div className="brand-block">
+        <Link className="brand-block" to="/">
           <span className="brand-mark" aria-hidden="true">
             WI
           </span>
@@ -29,81 +46,69 @@ export function HomePage() {
             <p className="eyebrow">What If</p>
             <h1>그때살걸</h1>
           </div>
-        </div>
+        </Link>
 
         <nav className="nav-actions" aria-label="primary">
-          <Link to="/" aria-current="page">
-            홈
-          </Link>
-          <Link to="/simulation">시뮬레이션</Link>
-          <Link className="primary-link" to={primaryLink}>
-            {primaryText}
-          </Link>
+          <UserMenu />
         </nav>
       </header>
 
-      <section className="home-layout" aria-label="simulation entry">
-        <section className="intro-panel">
-          <p className="eyebrow">What If Trading</p>
-          <h2>과거 BTC 시장 한가운데서 바로 시작합니다</h2>
-          <p className="muted-text">
-            실제 날짜는 숨기고, 차트 흐름과 거래량만 보고 레버리지 포지션을 판단하는 모의
-            트레이딩 서비스입니다.
-          </p>
-          <div className="action-row">
-            <Link className="primary-action" to={primaryLink}>
-              {primaryText}
-            </Link>
-            <Link className="secondary-action" to="/simulation">
-              진행 상태 확인
-            </Link>
-          </div>
-        </section>
+      <section className="home-layout" aria-label="그때살걸 소개">
+        <section className="home-hero">
+          <div className="hero-copy">
+            <p className="eyebrow">Past Market, No Date</p>
+            <h2 className="hero-title">그날의 차트만 보고, 지금의 판단으로 승부하세요</h2>
+            <p className="hero-description">
+              그때살걸은 실제 Binance BTCUSDT 과거 캔들을 시간처럼 흘려보내고, 날짜 정보
+              없이 가격과 거래량만으로 매매를 결정하는 트레이딩 시뮬레이션입니다.
+            </p>
 
-        <section className="market-panel">
-          <div className="panel-header">
-            <div>
-              <span className="label">Preview</span>
-              <h2>BTCUSDT</h2>
+            <div className="hero-actions">
+              <Link className="primary-action hero-primary-action" to={primaryLink}>
+                {primaryText}
+              </Link>
+              <a className="secondary-action" href="#how-it-works">
+                어떻게 진행되나요
+              </a>
             </div>
-            <span className="status-pill">1m</span>
+
+            <ul className="hero-feature-list" aria-label="서비스 핵심">
+              {featureItems.map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
           </div>
 
-          <div className="sparkline" aria-hidden="true">
-            <svg viewBox="0 0 520 160">
-              <polyline points="0,124 42,116 83,126 124,94 166,100 207,72 249,82 290,50 332,66 373,38 415,48 456,32 520,20" />
-              <g>
-                <rect x="44" y="78" width="10" height="50" />
-                <rect x="128" y="64" width="10" height="42" />
-                <rect x="252" y="48" width="10" height="48" />
-                <rect x="376" y="32" width="10" height="56" />
-                <rect x="458" y="18" width="10" height="44" />
-              </g>
-            </svg>
-          </div>
-
-          <div className="market-grid">
-            {marketRows.map((row) => (
-              <article className="metric-tile" data-tone={row.tone} key={row.label}>
-                <span>{row.label}</span>
-                <strong>{row.price}</strong>
-                <small>{row.change}</small>
-              </article>
-            ))}
+          <div className="hero-visual" aria-hidden="true">
+            <div className="visual-toolbar">
+              <span>BTCUSDT</span>
+              <span>1m</span>
+            </div>
+            <div className="visual-chart">
+              {visualCandles.map((candle, index) => (
+                <span
+                  className="visual-candle"
+                  data-tone={candle.tone}
+                  key={`${candle.tone}-${index}`}
+                  style={{ height: candle.height, marginTop: candle.offset }}
+                />
+              ))}
+            </div>
+            <div className="visual-bottom">
+              <span>날짜 비공개</span>
+              <strong>그때살걸</strong>
+            </div>
           </div>
         </section>
 
-        <section className="detail-panel">
-          <span className="label">Session</span>
-          <h2>Session Ready</h2>
-          <dl>
-            {simulationRows.map((row) => (
-              <div key={row.label}>
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
+        <section className="home-flow" id="how-it-works" aria-label="진행 방식">
+          {flowItems.map((item, index) => (
+            <article className="flow-item" key={item.title}>
+              <span>{String(index + 1).padStart(2, '0')}</span>
+              <h3>{item.title}</h3>
+              <p>{item.description}</p>
+            </article>
+          ))}
         </section>
       </section>
     </main>
