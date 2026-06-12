@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   createSimulation,
   getMySimulation,
@@ -8,6 +8,7 @@ import {
 import type { SimulationResponse } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
 import { useAuth } from '../shared/auth/useAuth'
+import { UserMenu } from '../shared/components/UserMenu'
 
 const usdFormatter = new Intl.NumberFormat('en-US', {
   currency: 'USD',
@@ -18,7 +19,7 @@ const usdFormatter = new Intl.NumberFormat('en-US', {
 export function SimulationEntryPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { signOut, user } = useAuth()
+  const { user } = useAuth()
 
   const simulationQuery = useQuery<SimulationResponse, Error>({
     queryFn: getMySimulation,
@@ -53,11 +54,6 @@ export function SimulationEntryPage() {
   const hasBlockingError = simulationQuery.error !== null && !isEmpty
   const createErrorMessage = getErrorMessage(createMutation.error)
 
-  function handleLogout() {
-    signOut()
-    navigate('/auth', { replace: true })
-  }
-
   function handleContinue(simulation: SimulationResponse) {
     navigate(`/trade/${simulation.simulationId}`)
   }
@@ -65,7 +61,7 @@ export function SimulationEntryPage() {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <div className="brand-block">
+        <Link className="brand-block" to="/">
           <span className="brand-mark" aria-hidden="true">
             WI
           </span>
@@ -73,13 +69,8 @@ export function SimulationEntryPage() {
             <p className="eyebrow">Simulation</p>
             <h1>시뮬레이션 진입</h1>
           </div>
-        </div>
-        <div className="session-actions">
-          <span>{user?.nickname ?? user?.username}</span>
-          <button className="ghost-button" onClick={handleLogout} type="button">
-            로그아웃
-          </button>
-        </div>
+        </Link>
+        <UserMenu />
       </header>
 
       <section className="entry-layout">
