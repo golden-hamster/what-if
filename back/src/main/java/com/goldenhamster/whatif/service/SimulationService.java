@@ -46,6 +46,7 @@ public class SimulationService {
 
     private static final String DEFAULT_ASSET_SYMBOL = "BTC";
     private static final String BASE_TIMEFRAME = "1m";
+    private static final LocalDateTime MIN_RANDOM_START_TIME = LocalDateTime.of(2020, 1, 1, 0, 0);
     private static final int MIN_CANDLE_LIMIT = 1;
     private static final int MAX_CANDLE_LIMIT = 500;
     private static final int RECENT_ORDER_LIMIT = 20;
@@ -154,8 +155,12 @@ public class SimulationService {
                 .findLatestCandle(DEFAULT_ASSET_SYMBOL, BASE_TIMEFRAME)
                 .orElseThrow(() -> new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다."));
 
-        LocalDateTime minimumStartTime = firstCandle.getOpenTime().plusMinutes(1);
+        LocalDateTime dataMinimumStartTime = firstCandle.getOpenTime().plusMinutes(1);
+        LocalDateTime minimumStartTime = laterOf(dataMinimumStartTime, MIN_RANDOM_START_TIME);
         LocalDateTime maximumStartTime = lastCandle.getOpenTime();
+        if (maximumStartTime.isBefore(MIN_RANDOM_START_TIME)) {
+            throw new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다.");
+        }
         if (maximumStartTime.isBefore(minimumStartTime)) {
             return minimumStartTime;
         }
@@ -169,6 +174,10 @@ public class SimulationService {
                 )
                 .orElseThrow(() -> new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다."))
                 .getOpenTime();
+    }
+
+    private LocalDateTime laterOf(LocalDateTime left, LocalDateTime right) {
+        return left.isAfter(right) ? left : right;
     }
 
     private LocalDateTime randomMinuteBetween(LocalDateTime startTime, LocalDateTime endTime) {
