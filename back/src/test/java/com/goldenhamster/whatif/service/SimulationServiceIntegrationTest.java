@@ -76,6 +76,21 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
+    void BTC_1분봉_candle이_2020년_이전부터_있어도_2020년_이후에서_simulation을_생성한다() {
+        User user = createUserWithAccount("user11");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime minimumStartTime = LocalDateTime.of(2020, 1, 1, 0, 0);
+        saveCandle(asset, LocalDateTime.of(2019, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2019, 12, 31, 23, 0));
+        saveCandle(asset, minimumStartTime);
+
+        SimulationResponse response = simulationService.createSimulation(user.getId());
+
+        Simulation simulation = simulationRepository.findById(response.simulationId()).orElseThrow();
+        assertThat(simulation.getStartTime()).isAfterOrEqualTo(minimumStartTime);
+    }
+
+    @Test
     void 내_simulation을_조회한다() {
         User user = createUserWithAccount("user4");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
