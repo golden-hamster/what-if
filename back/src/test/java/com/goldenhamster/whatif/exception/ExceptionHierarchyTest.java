@@ -33,6 +33,8 @@ class ExceptionHierarchyTest {
                 .isInstanceOf(NotFoundException.class);
         assertThat(new SimulationNotFoundException())
                 .isInstanceOf(NotFoundException.class);
+        assertThat(new OpenPositionNotFoundException())
+                .isInstanceOf(NotFoundException.class);
     }
 
     @Test

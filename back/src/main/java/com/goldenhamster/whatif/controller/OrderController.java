@@ -32,4 +32,14 @@ public class OrderController {
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.created(response));
     }
+
+    @PostMapping("/market/close-all")
+    public ResponseEntity<ApiResponse<MarketOrderResponse>> closeAllMarketPosition(
+            @AuthenticationPrincipal AuthUser authUser
+    ) {
+        MarketOrderResponse response = orderService.closeAllPosition(authUser.id());
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(ApiResponse.created(response));
+    }
 }

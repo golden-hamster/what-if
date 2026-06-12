@@ -20,6 +20,8 @@ public class SimulationStreamService {
 
     private static final long NEVER_TIMEOUT = 0L;
     private static final long STREAM_INTERVAL_MILLIS = 1_000L;
+    private static final long HEARTBEAT_INTERVAL_MILLIS = 15_000L;
+    private static final String HEARTBEAT_COMMENT = "heartbeat";
     private static final String CONNECTED_EVENT_NAME = "connected";
     private static final String CANDLES_EVENT_NAME = "candles";
 
@@ -80,6 +82,7 @@ public class SimulationStreamService {
     }
 
     private void run(SimulationStreamSession session) {
+        long lastEventSentAtMillis = System.currentTimeMillis();
         try {
             while (isCurrentAndRunning(session)) {
                 long nowMillis = System.currentTimeMillis();
@@ -88,6 +91,12 @@ public class SimulationStreamService {
                     return;
                 }
                 if (!session.canSendNextCandle(nowMillis)) {
+                    if (shouldSendHeartbeat(nowMillis, lastEventSentAtMillis)) {
+                        if (!sendHeartbeat(session)) {
+                            return;
+                        }
+                        lastEventSentAtMillis = nowMillis;
+                    }
                     if (!sleepUntilNextPoll()) {
                         session.stop();
                     }
@@ -111,6 +120,7 @@ public class SimulationStreamService {
                 if (!isCurrentAndRunning(session)) {
                     return;
                 }
+                lastEventSentAtMillis = nowMillis;
 
                 simulationTickService.completeTick(session.getUserId(), tickResult.checkpointTime());
                 Optional<LocalDateTime> nextCandleAvailableTime = simulationTickService.findNextCandleAvailableTime(
@@ -133,6 +143,10 @@ public class SimulationStreamService {
         }
     }
 
+    private boolean shouldSendHeartbeat(long nowMillis, long lastEventSentAtMillis) {
+        return nowMillis - lastEventSentAtMillis >= HEARTBEAT_INTERVAL_MILLIS;
+    }
+
     private void send(SimulationStreamSession session, SimulationTickResult tickResult) {
         SimulationStreamResponse response = SimulationStreamResponse.of(
                 tickResult.timeframe(),
@@ -148,6 +162,19 @@ public class SimulationStreamService {
             );
         } catch (IOException | IllegalStateException exception) {
             session.stop();
+        }
+    }
+
+    private boolean sendHeartbeat(SimulationStreamSession session) {
+        try {
+            session.getEmitter().send(
+                    SseEmitter.event()
+                            .comment(HEARTBEAT_COMMENT)
+            );
+            return true;
+        } catch (IOException | IllegalStateException exception) {
+            session.stop();
+            return false;
         }
     }
 

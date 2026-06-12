@@ -19,6 +19,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
+import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -380,6 +381,55 @@ class OrderServiceIntegrationTest {
         assertThat(response.remainingMargin()).isEqualByComparingTo("500.00000000");
         assertThat(openedLong.getLiquidationPrice()).isEqualByComparingTo("90.00000000");
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99500.00000000");
+    }
+
+    @Test
+    void closeAll은_LONG_포지션을_전량_종료하고_반대_포지션을_생성하지_않는다() {
+        User user = createUserWithAccount("order-user-close-all-1", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstCandleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime secondCandleOpenTime = firstCandleOpenTime.plusMinutes(1);
+        saveCandle(asset, firstCandleOpenTime, "100.00000000");
+        saveCandle(asset, secondCandleOpenTime, "110.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, firstCandleOpenTime.plusMinutes(1), price("100000.00000000"))
+        );
+        MarketOrderResponse opened = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10)
+        );
+        simulation.changeCurrentTime(secondCandleOpenTime.plusMinutes(1));
+
+        MarketOrderResponse response = orderService.closeAllPosition(user.getId());
+
+        Position position = positionRepository.findById(opened.positionId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.side()).isEqualTo(OrderSide.SELL);
+        assertThat(response.positionId()).isEqualTo(opened.positionId());
+        assertThat(response.positionSide()).isEqualTo(PositionSide.LONG);
+        assertThat(response.positionStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(response.quantity()).isEqualByComparingTo("100.00000000");
+        assertThat(response.margin()).isEqualByComparingTo("1000.00000000");
+        assertThat(response.realizedPnl()).isEqualByComparingTo("1000.00000000");
+        assertThat(response.remainingQuantity()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(response.remainingMargin()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.CLOSED);
+        assertThat(positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN))
+                .isEmpty();
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("101000.00000000");
+    }
+
+    @Test
+    void 열린_포지션이_없으면_closeAll을_실행할_수_없다() {
+        User user = createUserWithAccount("order-user-close-all-2", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime candleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, candleOpenTime, "100.00000000");
+        simulationRepository.save(Simulation.create(user, asset, candleOpenTime.plusMinutes(1), price("100000.00000000")));
+
+        assertThatThrownBy(() -> orderService.closeAllPosition(user.getId()))
+                .isInstanceOf(OpenPositionNotFoundException.class)
+                .hasMessage("정리할 열린 포지션이 없습니다.");
     }
 
     @Test

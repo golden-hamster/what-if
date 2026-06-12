@@ -1,19 +1,32 @@
-import { useEffect, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { type FormEvent, useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import {
+  closeAllMarketPosition,
+  createMarketOrder,
+  type MarketOrderResponse,
+  type MarketOrderSide,
+} from '../shared/api/orderApi'
 import {
   changeMySimulationPlaybackSpeed,
   connectMySimulationStream,
   getMySimulationCandles,
+  getMySimulationTrading,
   mySimulationCandlesQueryKey,
+  mySimulationTradingQueryKey,
 } from '../shared/api/simulationApi'
-import type { SimulationCandleResponse } from '../shared/api/simulationApi'
+import type {
+  SimulationCandleResponse,
+  SimulationTradingOrderResponse,
+  SimulationTradingPositionResponse,
+} from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
 import { useAuth } from '../shared/auth/useAuth'
 
 const candleLimit = 100
 const timeframe = '1m'
 const playbackSpeeds = [1, 5, 10, 30] as const
+const leverageOptions = [1, 2, 5, 10, 20, 50, 100] as const
 
 type ChartMode = 'candle' | 'line'
 type StreamStatus = 'closed' | 'connecting' | 'error' | 'idle' | 'live' | 'retrying'
@@ -27,16 +40,35 @@ const volumeFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 4,
 })
 
+const numberFormatter = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 4,
+})
+
+const quantityFormatter = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 8,
+})
+
 const percentFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
   minimumFractionDigits: 2,
   signDisplay: 'exceptZero',
 })
 
+const usdFormatter = new Intl.NumberFormat('en-US', {
+  currency: 'USD',
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+  style: 'currency',
+})
+
 export function TradingPage() {
   const { simulationId } = useParams()
+  const queryClient = useQueryClient()
   const { user } = useAuth()
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
+  const [leverage, setLeverage] = useState<number>(10)
+  const [margin, setMargin] = useState<string>('1000')
+  const [orderSide, setOrderSide] = useState<MarketOrderSide>('BUY')
   const [streamCandles, setStreamCandles] = useState<SimulationCandleResponse[]>([])
   const [streamError, setStreamError] = useState<string | null>(null)
   const [streamRequestKey, setStreamRequestKey] = useState(0)
@@ -50,10 +82,35 @@ export function TradingPage() {
     retry: false,
   })
 
+  const tradingQuery = useQuery({
+    queryFn: getMySimulationTrading,
+    queryKey: mySimulationTradingQueryKey,
+    retry: false,
+  })
+
   const speedMutation = useMutation<void, Error, number>({
     mutationFn: changeMySimulationPlaybackSpeed,
     onSuccess: (_, speed) => {
       setStreamSpeed(speed)
+    },
+  })
+
+  const orderMutation = useMutation<MarketOrderResponse, Error>({
+    mutationFn: () =>
+      createMarketOrder({
+        leverage,
+        margin: Number(margin),
+        side: orderSide,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: mySimulationTradingQueryKey })
+    },
+  })
+
+  const closeAllMutation = useMutation<MarketOrderResponse, Error>({
+    mutationFn: closeAllMarketPosition,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: mySimulationTradingQueryKey })
     },
   })
 
@@ -100,17 +157,54 @@ export function TradingPage() {
 
   const candles = mergeCandles(candlesQuery.data?.candles ?? [], streamCandles).slice(-candleLimit)
   const summary = getCandleSummary(candles)
-  const recentCandles = [...candles.slice(-12)].reverse()
   const effectiveStreamStatus =
     candlesQuery.status === 'success' && streamStatus === 'idle' ? 'connecting' : streamStatus
   const marketStatus = getMarketStatus(candlesQuery.status, effectiveStreamStatus, candles.length)
   const speedErrorMessage = getNullableErrorMessage(speedMutation.error)
+  const orderErrorMessage = getNullableErrorMessage(orderMutation.error)
+  const closeAllErrorMessage = getNullableErrorMessage(closeAllMutation.error)
   const isSpeedControlDisabled = effectiveStreamStatus !== 'live' || speedMutation.isPending
   const currentTimeframe = lastStreamTimeframe ?? candlesQuery.data?.timeframe ?? timeframe
+  const tradingState = tradingQuery.data
+  const currentPosition = tradingState?.position ?? null
+  const recentOrders = tradingState?.orders ?? []
+  const marginValue = Number(margin)
+  const isOrderDisabled =
+    orderMutation.isPending ||
+    tradingQuery.isLoading ||
+    tradingQuery.isError ||
+    !Number.isFinite(marginValue) ||
+    marginValue <= 0
+  const isCloseAllDisabled =
+    currentPosition === null ||
+    closeAllMutation.isPending ||
+    orderMutation.isPending ||
+    tradingQuery.isFetching ||
+    tradingQuery.isError
 
   function handleSpeedChange(speed: number) {
     speedMutation.reset()
     speedMutation.mutate(speed)
+  }
+
+  function handleOrderSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (isOrderDisabled) {
+      return
+    }
+
+    orderMutation.reset()
+    orderMutation.mutate()
+  }
+
+  function handleCloseAll() {
+    if (isCloseAllDisabled) {
+      return
+    }
+
+    closeAllMutation.reset()
+    closeAllMutation.mutate()
   }
 
   function handleReconnect() {
@@ -120,34 +214,57 @@ export function TradingPage() {
   }
 
   return (
-    <main className="app-shell">
-      <header className="app-header">
+    <main className="trading-terminal">
+      <header className="terminal-topbar">
         <div className="brand-block">
           <span className="brand-mark" aria-hidden="true">
             WI
           </span>
           <div>
-            <p className="eyebrow">Trading</p>
-            <h1>시뮬레이션 #{simulationId}</h1>
+            <p className="eyebrow">USDT-M Futures Simulation</p>
+            <h1>BTCUSDT Perpetual</h1>
+            <span className="session-chip">Simulation #{simulationId}</span>
           </div>
         </div>
-        <div className="action-row">
+        <div className="terminal-ticker" aria-label="Market summary">
+          <div>
+            <span>Last</span>
+            <strong>{formatPrice(summary.lastClose)}</strong>
+          </div>
+          <div data-tone={summary.changeTone}>
+            <span>Change</span>
+            <strong>{formatPercent(summary.changeRate)}</strong>
+          </div>
+          <div>
+            <span>High</span>
+            <strong>{formatPrice(summary.highPrice)}</strong>
+          </div>
+          <div>
+            <span>Low</span>
+            <strong>{formatPrice(summary.lowPrice)}</strong>
+          </div>
+          <div>
+            <span>Volume</span>
+            <strong>{formatVolume(summary.totalVolume)}</strong>
+          </div>
+        </div>
+        <div className="action-row terminal-actions">
           <button
             className="ghost-button"
             disabled={candlesQuery.isFetching}
             onClick={() => void candlesQuery.refetch()}
             type="button"
           >
-            캔들 새로고침
+            Refresh
           </button>
           <Link className="secondary-action" to="/simulation">
-            진입 화면
+            Simulation
           </Link>
         </div>
       </header>
 
-      <section className="trading-layout">
-        <section className="market-panel">
+      <section className="trading-layout futures-layout">
+        <section className="market-panel terminal-panel">
           <div className="panel-header">
             <div>
               <span className="label">Market</span>
@@ -156,29 +273,6 @@ export function TradingPage() {
             <span className="status-pill" data-tone={marketStatus.tone}>
               {marketStatus.label}
             </span>
-          </div>
-
-          <div className="market-grid">
-            <div className="metric-tile">
-              <span>Last close</span>
-              <strong>{formatPrice(summary.lastClose)}</strong>
-              <small>Seq {summary.lastSequence ?? '-'}</small>
-            </div>
-            <div className="metric-tile" data-tone={summary.changeTone}>
-              <span>Change</span>
-              <strong>{formatPercent(summary.changeRate)}</strong>
-              <small>{formatPrice(summary.changeAmount)}</small>
-            </div>
-            <div className="metric-tile">
-              <span>Range</span>
-              <strong>{formatPrice(summary.highPrice)}</strong>
-              <small>Low {formatPrice(summary.lowPrice)}</small>
-            </div>
-            <div className="metric-tile" data-tone="accent">
-              <span>Playback</span>
-              <strong>{streamSpeed}x</strong>
-              <small>{effectiveStreamStatus === 'live' ? 'Streaming' : marketStatus.label}</small>
-            </div>
           </div>
 
           {candlesQuery.isLoading ? <p className="status-message">캔들 조회 중</p> : null}
@@ -216,158 +310,243 @@ export function TradingPage() {
 
           {candles.length > 0 ? (
             <>
-              <div className="chart-toolbar">
-                <div className="segmented-control chart-mode" role="tablist" aria-label="Chart mode">
-                  <button
-                    aria-selected={chartMode === 'candle'}
-                    onClick={() => setChartMode('candle')}
-                    role="tab"
-                    type="button"
-                  >
-                    Candle
-                  </button>
-                  <button
-                    aria-selected={chartMode === 'line'}
-                    onClick={() => setChartMode('line')}
-                    role="tab"
-                    type="button"
-                  >
-                    Line
-                  </button>
-                </div>
-
-                <div className="speed-control" aria-label="Playback speed">
-                  {playbackSpeeds.map((speed) => (
-                    <button
-                      aria-pressed={streamSpeed === speed}
-                      disabled={isSpeedControlDisabled}
-                      key={speed}
-                      onClick={() => handleSpeedChange(speed)}
-                      type="button"
+              <div className="market-workspace">
+                <section className="chart-workbench">
+                  <div className="chart-toolbar">
+                    <div
+                      className="segmented-control chart-mode"
+                      role="tablist"
+                      aria-label="Chart mode"
                     >
-                      {speed}x
-                    </button>
-                  ))}
-                </div>
-              </div>
+                      <button
+                        aria-selected={chartMode === 'candle'}
+                        onClick={() => setChartMode('candle')}
+                        role="tab"
+                        type="button"
+                      >
+                        Candle
+                      </button>
+                      <button
+                        aria-selected={chartMode === 'line'}
+                        onClick={() => setChartMode('line')}
+                        role="tab"
+                        type="button"
+                      >
+                        Line
+                      </button>
+                    </div>
 
-              {speedErrorMessage !== null ? (
-                <p className="error-message">{speedErrorMessage}</p>
-              ) : null}
+                    <div className="speed-control" aria-label="Playback speed">
+                      {playbackSpeeds.map((speed) => (
+                        <button
+                          aria-pressed={streamSpeed === speed}
+                          disabled={isSpeedControlDisabled}
+                          key={speed}
+                          onClick={() => handleSpeedChange(speed)}
+                          type="button"
+                        >
+                          {speed}x
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <div
-                className="candle-chart"
-                aria-label={
-                  chartMode === 'candle'
-                    ? '최근 100개 캔들 OHLC 흐름'
-                    : '최근 100개 캔들 종가 흐름'
-                }
-              >
-                <svg viewBox="0 0 640 240" role="img">
-                  {chartMode === 'line' ? (
-                    <>
-                      <polyline points={getCloseLinePoints(candles)} />
-                      {candles.length === 1 ? <circle cx="320" cy="120" r="5" /> : null}
-                    </>
-                  ) : (
-                    getCandlestickElements(candles).map((candle) => (
-                      <g key={candle.key}>
-                        <line
-                          className="candle-wick"
-                          data-tone={candle.tone}
-                          x1={candle.wickX}
-                          x2={candle.wickX}
-                          y1={candle.highY}
-                          y2={candle.lowY}
-                        />
+                  {speedErrorMessage !== null ? (
+                    <p className="error-message">{speedErrorMessage}</p>
+                  ) : null}
+
+                  <div
+                    className="candle-chart"
+                    aria-label={
+                      chartMode === 'candle'
+                        ? '최근 100개 캔들 OHLC 흐름'
+                        : '최근 100개 캔들 종가 흐름'
+                    }
+                  >
+                    <svg viewBox="0 0 640 240" role="img">
+                      {chartMode === 'line' ? (
+                        <>
+                          <polyline points={getCloseLinePoints(candles)} />
+                          {candles.length === 1 ? <circle cx="320" cy="120" r="5" /> : null}
+                        </>
+                      ) : (
+                        getCandlestickElements(candles).map((candle) => (
+                          <g key={candle.key}>
+                            <line
+                              className="candle-wick"
+                              data-tone={candle.tone}
+                              x1={candle.wickX}
+                              x2={candle.wickX}
+                              y1={candle.highY}
+                              y2={candle.lowY}
+                            />
+                            <rect
+                              className="candle-body"
+                              data-tone={candle.tone}
+                              height={candle.bodyHeight}
+                              width={candle.width}
+                              x={candle.x}
+                              y={candle.bodyY}
+                            />
+                          </g>
+                        ))
+                      )}
+                      {getVolumeBars(candles).map((bar) => (
                         <rect
-                          className="candle-body"
-                          data-tone={candle.tone}
-                          height={candle.bodyHeight}
-                          width={candle.width}
-                          x={candle.x}
-                          y={candle.bodyY}
+                          className="volume-bar"
+                          height={bar.height}
+                          key={bar.key}
+                          width={bar.width}
+                          x={bar.x}
+                          y={bar.y}
                         />
-                      </g>
-                    ))
-                  )}
-                  {getVolumeBars(candles).map((bar) => (
-                    <rect
-                      className="volume-bar"
-                      height={bar.height}
-                      key={bar.key}
-                      width={bar.width}
-                      x={bar.x}
-                      y={bar.y}
-                    />
-                  ))}
-                </svg>
-              </div>
+                      ))}
+                    </svg>
+                  </div>
 
-              <div className="candle-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Seq</th>
-                      <th>Open</th>
-                      <th>High</th>
-                      <th>Low</th>
-                      <th>Close</th>
-                      <th>Volume</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentCandles.map((candle) => (
-                      <tr key={candle.sequence}>
-                        <td>{candle.sequence}</td>
-                        <td>{formatPrice(candle.openPrice)}</td>
-                        <td>{formatPrice(candle.highPrice)}</td>
-                        <td>{formatPrice(candle.lowPrice)}</td>
-                        <td>{formatPrice(candle.closePrice)}</td>
-                        <td>{formatVolume(candle.volume)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                </section>
+
               </div>
             </>
           ) : null}
         </section>
 
-        <aside className="detail-panel">
-          <span className="label">Session</span>
-          <h2>{user?.nickname ?? user?.username}</h2>
-          <dl>
-            <div>
-              <dt>Market</dt>
-              <dd>BTCUSDT</dd>
+        <aside className="detail-panel trading-side-panel terminal-panel order-terminal-panel">
+          <section className="side-section">
+            <div className="side-section-header">
+              <div>
+                <span className="label">Account</span>
+                <h2>{user?.nickname ?? user?.username}</h2>
+              </div>
+              <button
+                className="tiny-button"
+                disabled={tradingQuery.isFetching}
+                onClick={() => void tradingQuery.refetch()}
+                type="button"
+              >
+                새로고침
+              </button>
             </div>
-            <div>
-              <dt>Timeframe</dt>
-              <dd>{currentTimeframe}</dd>
+
+            {tradingQuery.isLoading ? <p className="status-message">거래 상태 조회 중</p> : null}
+
+            {tradingQuery.isError ? (
+              <div className="feedback-panel compact-feedback" role="alert">
+                <strong>거래 상태를 불러오지 못했습니다.</strong>
+                <p>{getErrorMessage(tradingQuery.error)}</p>
+              </div>
+            ) : null}
+
+            {tradingState !== undefined ? (
+              <dl className="compact-list">
+                <div>
+                  <dt>Available</dt>
+                  <dd>{formatUsd(tradingState.account.availableBalance)}</dd>
+                </div>
+                <div>
+                  <dt>Locked</dt>
+                  <dd>{formatUsd(tradingState.account.lockedBalance)}</dd>
+                </div>
+                <div>
+                  <dt>Mode</dt>
+                  <dd>One-way</dd>
+                </div>
+              </dl>
+            ) : null}
+          </section>
+
+          <section className="side-section">
+            <span className="label">Position</span>
+            {tradingState?.position === null ? (
+              <div className="inline-empty">
+                <strong>OPEN 포지션 없음</strong>
+                <p>시장가 주문을 넣으면 현재 포지션이 여기에 표시됩니다.</p>
+              </div>
+            ) : null}
+            {currentPosition !== null ? (
+              <>
+                <PositionSnapshot position={currentPosition} />
+                <button
+                  className="close-position-button"
+                  data-side={currentPosition.side}
+                  disabled={isCloseAllDisabled}
+                  onClick={handleCloseAll}
+                  type="button"
+                >
+                  {closeAllMutation.isPending ? 'Closing' : `Close ${currentPosition.side}`}
+                </button>
+                {closeAllErrorMessage !== null ? (
+                  <p className="error-message" role="alert">
+                    {closeAllErrorMessage}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+          </section>
+
+          <form className="order-ticket" onSubmit={handleOrderSubmit}>
+            <span className="label">Market Order</span>
+            <div className="side-toggle" role="group" aria-label="주문 방향">
+              <button
+                aria-pressed={orderSide === 'BUY'}
+                onClick={() => setOrderSide('BUY')}
+                type="button"
+              >
+                BUY
+              </button>
+              <button
+                aria-pressed={orderSide === 'SELL'}
+                onClick={() => setOrderSide('SELL')}
+                type="button"
+              >
+                SELL
+              </button>
             </div>
-            <div>
-              <dt>Connection</dt>
-              <dd>{marketStatus.label}</dd>
+
+            <label className="field-label order-field">
+              Margin (USD)
+              <input
+                inputMode="decimal"
+                min="0"
+                onChange={(event) => setMargin(event.target.value)}
+                placeholder="1000"
+                step="0.00000001"
+                type="number"
+                value={margin}
+              />
+            </label>
+
+            <div className="leverage-picker" aria-label="레버리지">
+              {leverageOptions.map((option) => (
+                <button
+                  aria-pressed={leverage === option}
+                  key={option}
+                  onClick={() => setLeverage(option)}
+                  type="button"
+                >
+                  {option}x
+                </button>
+              ))}
             </div>
-            <div>
-              <dt>Playback</dt>
-              <dd>{streamSpeed}x</dd>
-            </div>
-            <div>
-              <dt>Candles</dt>
-              <dd>{candles.length}</dd>
-            </div>
-            <div>
-              <dt>Mode</dt>
-              <dd>One-way</dd>
-            </div>
-            <div>
-              <dt>Leverage</dt>
-              <dd>1x to 100x</dd>
-            </div>
-          </dl>
+
+            <button
+              className="order-submit"
+              data-side={orderSide}
+              disabled={isOrderDisabled}
+              type="submit"
+            >
+              {orderMutation.isPending ? 'Submitting' : `Market ${orderSide}`}
+            </button>
+
+            {orderErrorMessage !== null ? (
+              <p className="error-message" role="alert">
+                {orderErrorMessage}
+              </p>
+            ) : null}
+          </form>
         </aside>
+
+        <TradingDock orders={recentOrders} position={currentPosition} />
       </section>
     </main>
   )
@@ -379,7 +558,6 @@ interface CandleSummary {
   changeTone: 'negative' | 'neutral' | 'positive'
   highPrice: number | null
   lastClose: number | null
-  lastSequence: number | null
   lowPrice: number | null
   totalVolume: number | null
 }
@@ -402,6 +580,123 @@ interface CandlestickElement {
   wickX: number
   width: number
   x: number
+}
+
+interface PositionSnapshotProps {
+  position: SimulationTradingPositionResponse
+}
+
+interface TradingDockProps {
+  orders: SimulationTradingOrderResponse[]
+  position: SimulationTradingPositionResponse | null
+}
+
+function TradingDock({ orders, position }: TradingDockProps) {
+  return (
+    <section className="trading-dock terminal-panel">
+      <div className="dock-tabs" role="tablist" aria-label="Trading state">
+        <button aria-selected="true" role="tab" type="button">
+          Positions ({position === null ? 0 : 1})
+        </button>
+        <button aria-selected="false" role="tab" type="button">
+          Order History ({orders.length})
+        </button>
+      </div>
+
+      <div className="dock-table-wrap">
+        <table className="data-table dock-table">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Side</th>
+              <th>Margin</th>
+              <th>Qty</th>
+              <th>Entry/Price</th>
+              <th>Leverage</th>
+              <th>PnL/Status</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {position === null ? null : (
+              <tr>
+                <td>Position</td>
+                <td data-tone={position.side === 'LONG' ? 'positive' : 'negative'}>{position.side}</td>
+                <td>{formatUsd(position.margin)}</td>
+                <td>{formatNumber(position.quantity, 8)}</td>
+                <td>{formatPrice(position.entryPrice)}</td>
+                <td>{position.leverage}x</td>
+                <td data-tone={getToneFromNumber(position.unrealizedPnl)}>
+                  {formatUsd(position.unrealizedPnl)}
+                </td>
+                <td>-</td>
+              </tr>
+            )}
+            {orders.map((order) => (
+              <tr key={order.orderId}>
+                <td>{order.orderType}</td>
+                <td data-tone={order.side === 'BUY' ? 'positive' : 'negative'}>{order.side}</td>
+                <td>{formatUsd(order.margin)}</td>
+                <td>{formatNumber(order.quantity, 8)}</td>
+                <td>{formatPrice(order.executedPrice)}</td>
+                <td>{order.leverage}x</td>
+                <td>{order.status}</td>
+                <td>{formatDateTime(order.executedAt)}</td>
+              </tr>
+            ))}
+            {position === null && orders.length === 0 ? (
+              <tr>
+                <td colSpan={8}>No position or order history yet.</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function PositionSnapshot({ position }: PositionSnapshotProps) {
+  const pnlTone = getToneFromNumber(position.unrealizedPnl)
+
+  return (
+    <div className="position-snapshot" data-side={position.side}>
+      <div className="position-heading">
+        <strong>{position.side}</strong>
+        <span>{position.status}</span>
+      </div>
+      <dl className="compact-list">
+        <div>
+          <dt>Quantity</dt>
+          <dd>{formatNumber(position.quantity, 8)}</dd>
+        </div>
+        <div>
+          <dt>Entry</dt>
+          <dd>{formatPrice(position.entryPrice)}</dd>
+        </div>
+        <div>
+          <dt>Liquidation</dt>
+          <dd>{formatPrice(position.liquidationPrice)}</dd>
+        </div>
+        <div>
+          <dt>Margin</dt>
+          <dd>{formatUsd(position.margin)}</dd>
+        </div>
+        <div>
+          <dt>Leverage</dt>
+          <dd>{position.leverage}x</dd>
+        </div>
+        <div data-tone={pnlTone}>
+          <dt>Unrealized PnL</dt>
+          <dd>{formatUsd(position.unrealizedPnl)}</dd>
+        </div>
+        <div data-tone={pnlTone}>
+          <dt>Profit rate</dt>
+          <dd>{formatPercent(toNullableNumber(position.profitRate))}</dd>
+        </div>
+      </dl>
+    </div>
+  )
 }
 
 function mergeCandles(
@@ -431,7 +726,6 @@ function getCandleSummary(candles: SimulationCandleResponse[]): CandleSummary {
       changeTone: 'neutral',
       highPrice: null,
       lastClose: null,
-      lastSequence: null,
       lowPrice: null,
       totalVolume: null,
     }
@@ -452,7 +746,6 @@ function getCandleSummary(candles: SimulationCandleResponse[]): CandleSummary {
     changeTone: changeAmount > 0 ? 'positive' : changeAmount < 0 ? 'negative' : 'neutral',
     highPrice,
     lastClose,
-    lastSequence: lastCandle.sequence,
     lowPrice,
     totalVolume,
   }
@@ -599,8 +892,43 @@ function formatVolume(value: number | string | null): string {
   return numericValue === null ? '-' : volumeFormatter.format(numericValue)
 }
 
+function formatUsd(value: number | string | null): string {
+  const numericValue = toNullableNumber(value)
+  return numericValue === null ? '-' : usdFormatter.format(numericValue)
+}
+
+function formatNumber(value: number | string | null, maximumFractionDigits = 4): string {
+  const numericValue = toNullableNumber(value)
+
+  if (numericValue === null) {
+    return '-'
+  }
+
+  return maximumFractionDigits === 8
+    ? quantityFormatter.format(numericValue)
+    : numberFormatter.format(numericValue)
+}
+
 function formatPercent(value: number | null): string {
   return value === null ? '-' : `${percentFormatter.format(value)}%`
+}
+
+function formatDateTime(value: string | null): string {
+  if (value === null || value.length === 0) {
+    return '-'
+  }
+
+  return value.replace('T', ' ')
+}
+
+function getToneFromNumber(value: number | string | null): 'negative' | 'neutral' | 'positive' {
+  const numericValue = toNullableNumber(value)
+
+  if (numericValue === null || numericValue === 0) {
+    return 'neutral'
+  }
+
+  return numericValue > 0 ? 'positive' : 'negative'
 }
 
 function getNullableErrorMessage(error: unknown): string | null {

@@ -32,6 +32,42 @@ export interface SimulationStreamResponse extends SimulationCandlesResponse {
   speed: number
 }
 
+export interface SimulationTradingAccountResponse {
+  availableBalance: number | string
+  lockedBalance: number | string
+}
+
+export interface SimulationTradingPositionResponse {
+  entryPrice: number | string
+  leverage: number
+  liquidationPrice: number | string
+  margin: number | string
+  positionId: number
+  profitRate: number | string
+  quantity: number | string
+  side: 'LONG' | 'SHORT'
+  status: string
+  unrealizedPnl: number | string
+}
+
+export interface SimulationTradingOrderResponse {
+  executedAt: string | null
+  executedPrice: number | string | null
+  leverage: number
+  margin: number | string
+  orderId: number
+  orderType: string
+  quantity: number | string
+  side: 'BUY' | 'SELL'
+  status: string
+}
+
+export interface SimulationTradingResponse {
+  account: SimulationTradingAccountResponse
+  orders: SimulationTradingOrderResponse[]
+  position: SimulationTradingPositionResponse | null
+}
+
 export interface SimulationCandlesRequest {
   limit?: number
   timeframe?: string
@@ -46,6 +82,7 @@ export interface SimulationStreamHandlers {
 }
 
 export const mySimulationQueryKey = ['simulation', 'me'] as const
+export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
 
 export function mySimulationCandlesQueryKey({
   limit = 100,
@@ -72,6 +109,11 @@ export async function getMySimulationCandles({
     `/api/simulations/me/candles?${params.toString()}`,
   )
 
+  return response.data
+}
+
+export async function getMySimulationTrading(): Promise<SimulationTradingResponse> {
+  const response = await request<SimulationTradingResponse>('/api/simulations/me/trading')
   return response.data
 }
 
