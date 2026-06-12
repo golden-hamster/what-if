@@ -277,6 +277,11 @@ h2 {
   grid-template-columns: minmax(0, 1fr) 320px;
 }
 
+.trading-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+  align-items: start;
+}
+
 .intro-panel,
 .market-panel,
 .detail-panel,
@@ -300,6 +305,169 @@ h2 {
 
 .detail-panel {
   padding: 18px;
+}
+
+.trading-side-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.trading-terminal {
+  width: min(1500px, calc(100% - 24px));
+  margin: 0 auto;
+  padding: 10px 0 18px;
+}
+
+.terminal-topbar {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.7fr) minmax(0, 1.6fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+  border-bottom: 1px solid #1e2329;
+}
+
+.terminal-topbar h1 {
+  font-size: 20px;
+}
+
+.session-chip {
+  display: inline-flex;
+  margin-top: 4px;
+  color: #929aa5;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.terminal-ticker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(82px, 1fr));
+  gap: 1px;
+  min-width: 0;
+  border: 1px solid #1e2329;
+  background: #1e2329;
+}
+
+.terminal-ticker > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  background: #0b0e11;
+}
+
+.terminal-ticker span {
+  color: #707a8a;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.terminal-ticker strong {
+  overflow: hidden;
+  color: #eaecef;
+  font-size: 13px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-ticker [data-tone='positive'] strong {
+  color: #0ecb81;
+}
+
+.terminal-ticker [data-tone='negative'] strong {
+  color: #f6465d;
+}
+
+.terminal-actions {
+  justify-content: flex-end;
+}
+
+.futures-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 360px);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.terminal-panel {
+  border-radius: 4px;
+  background: #181a20;
+}
+
+.market-panel.terminal-panel,
+.order-terminal-panel {
+  padding: 12px;
+}
+
+.order-terminal-panel {
+  position: sticky;
+  top: 10px;
+}
+
+.market-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chart-workbench {
+  min-width: 0;
+}
+
+.trading-dock {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dock-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  border-bottom: 1px solid #2b3139;
+  background: #0b0e11;
+}
+
+.dock-tabs button {
+  min-height: 38px;
+  padding: 0 10px;
+  border-bottom: 2px solid transparent;
+  color: #929aa5;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.dock-tabs button[aria-selected='true'] {
+  border-color: #fcd535;
+  color: #eaecef;
+}
+
+.dock-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.dock-table {
+  min-width: 920px;
+}
+
+.dock-table td[data-tone='positive'] {
+  color: #0ecb81;
+  font-weight: 900;
+}
+
+.dock-table td[data-tone='negative'] {
+  color: #f6465d;
+  font-weight: 900;
+}
+
+.dock-table td[colspan] {
+  color: #929aa5;
+  text-align: center;
 }
 
 .panel-header {
@@ -414,6 +582,10 @@ dt {
   margin-top: 16px;
 }
 
+.trading-terminal .chart-toolbar {
+  margin-top: 0;
+}
+
 .chart-mode {
   width: 220px;
 }
@@ -455,10 +627,19 @@ dt {
   overflow: hidden;
 }
 
+.trading-terminal .candle-chart {
+  margin: 12px 0;
+  border-radius: 4px;
+}
+
 .candle-chart svg {
   display: block;
   width: 100%;
   height: 260px;
+}
+
+.trading-terminal .candle-chart svg {
+  height: 410px;
 }
 
 .candle-chart polyline {
@@ -496,13 +677,6 @@ dt {
 
 .candle-chart circle {
   fill: #0ecb81;
-}
-
-.candle-table-wrap {
-  max-width: 100%;
-  border: 1px solid #2b3139;
-  border-radius: 8px;
-  overflow-x: auto;
 }
 
 .data-table {
@@ -562,7 +736,7 @@ dt {
   margin: 18px 0 0;
 }
 
-.detail-panel div {
+.detail-panel dl > div {
   display: grid;
   gap: 4px;
 }
@@ -575,6 +749,201 @@ dt {
 .detail-panel dd {
   color: #ffffff;
   font-weight: 800;
+}
+
+.side-section,
+.order-ticket {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #2b3139;
+}
+
+.side-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.side-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tiny-button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #2b3139;
+  border-radius: 6px;
+  color: #eaecef;
+  background: #0b0e11;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tiny-button:hover {
+  border-color: #474d57;
+  background: #1e2329;
+}
+
+.compact-feedback {
+  padding: 12px;
+}
+
+.compact-list {
+  gap: 10px;
+  margin-top: 0;
+}
+
+.compact-list > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.75fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+}
+
+.compact-list > div[data-tone='positive'] dd {
+  color: #0ecb81;
+}
+
+.compact-list > div[data-tone='negative'] dd {
+  color: #f6465d;
+}
+
+.inline-empty {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #2b3139;
+  border-radius: 8px;
+  background: #0b0e11;
+}
+
+.inline-empty strong {
+  color: #ffffff;
+  font-size: 14px;
+}
+
+.inline-empty p {
+  color: #929aa5;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.position-snapshot {
+  display: grid;
+  gap: 12px;
+}
+
+.position-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #0b0e11;
+}
+
+.position-heading strong {
+  color: #0ecb81;
+}
+
+.position-snapshot[data-side='SHORT'] .position-heading strong {
+  color: #f6465d;
+}
+
+.position-heading span {
+  color: #929aa5;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.close-position-button {
+  min-height: 40px;
+  border-radius: 6px;
+  color: #ffffff;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.close-position-button[data-side='LONG'] {
+  background: #f6465d;
+}
+
+.close-position-button[data-side='SHORT'] {
+  background: #0ecb81;
+}
+
+.close-position-button:hover {
+  filter: brightness(1.06);
+}
+
+.side-toggle,
+.leverage-picker {
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #2b3139;
+  border-radius: 8px;
+  background: #0b0e11;
+}
+
+.side-toggle {
+  grid-template-columns: 1fr 1fr;
+}
+
+.side-toggle button,
+.leverage-picker button {
+  min-height: 38px;
+  border-radius: 6px;
+  color: #929aa5;
+  background: transparent;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.side-toggle button[aria-pressed='true']:first-child {
+  color: #ffffff;
+  background: #0ecb81;
+}
+
+.side-toggle button[aria-pressed='true']:last-child {
+  color: #ffffff;
+  background: #f6465d;
+}
+
+.order-field input {
+  min-height: 42px;
+}
+
+.leverage-picker {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.order-submit {
+  min-height: 44px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #0ecb81;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.order-submit[data-side='SELL'] {
+  background: #f6465d;
+}
+
+.order-submit:hover {
+  filter: brightness(1.06);
+}
+
+.leverage-picker button[aria-pressed='true'] {
+  color: #181a20;
+  background: #fcd535;
 }
 
 .entry-action {
@@ -623,6 +992,22 @@ dt {
     grid-template-columns: 1fr 1fr;
   }
 
+  .terminal-topbar {
+    grid-template-columns: 1fr;
+  }
+
+  .terminal-actions {
+    justify-content: flex-start;
+  }
+
+  .trading-terminal .candle-chart svg {
+    height: 340px;
+  }
+
+  .trading-dock {
+    grid-column: 1 / -1;
+  }
+
   .detail-panel {
     grid-column: 1 / -1;
   }
@@ -640,6 +1025,18 @@ dt {
   .app-header {
     display: grid;
     align-items: flex-start;
+  }
+
+  .trading-terminal {
+    width: min(100% - 20px, 1500px);
+  }
+
+  .terminal-ticker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .order-terminal-panel {
+    position: static;
   }
 
   .brand-block {
@@ -678,6 +1075,19 @@ dt {
 
   .market-grid {
     grid-template-columns: 1fr;
+  }
+
+  .terminal-ticker {
+    grid-template-columns: 1fr;
+  }
+
+  .market-panel.terminal-panel,
+  .order-terminal-panel {
+    padding: 10px;
+  }
+
+  .trading-terminal .candle-chart svg {
+    height: 300px;
   }
 
   .chart-mode,
