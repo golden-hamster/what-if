@@ -3,6 +3,7 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
@@ -45,6 +46,9 @@ class SimulationServiceIntegrationTest {
 
     @Autowired
     private SimulationService simulationService;
+
+    @Autowired
+    private OrderService orderService;
 
     @Autowired
     private UserRepository userRepository;
@@ -440,6 +444,104 @@ class SimulationServiceIntegrationTest {
         assertThatThrownBy(() -> simulationService.createSimulation(user.getId()))
                 .isInstanceOf(CandleDataNotFoundException.class)
                 .hasMessage("BTC 1m 캔들 데이터가 없습니다.");
+    }
+
+    @Test
+    void 시장가_LONG_포지션은_advance_중_청산되면_현재_포지션에서_제외된다() {
+        User user = createUserWithAccount("user-liquidation-order-long");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "100.00000000", "101.00000000", "89.00000000", "95.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        Long positionId = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10)
+        ).positionId();
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 1);
+
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.LIQUIDATED);
+        assertThat(position.getExitPrice()).isEqualByComparingTo("90.00000000");
+        assertThat(position.getRealizedPnl()).isEqualByComparingTo("-1000.00000000");
+        assertThat(position.getProfitRate()).isEqualByComparingTo("-100.0000");
+        assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(2));
+        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(2));
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
+        assertThat(positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)).isEmpty();
+        assertThat(response.trading().position()).isNull();
+    }
+
+    @Test
+    void 시장가_SHORT_포지션은_advance_중_청산되면_현재_포지션에서_제외된다() {
+        User user = createUserWithAccount("user-liquidation-order-short");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "100.00000000", "111.00000000", "95.00000000", "105.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        Long positionId = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("SELL", price("1000.00000000"), 10)
+        ).positionId();
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 1);
+
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.LIQUIDATED);
+        assertThat(position.getExitPrice()).isEqualByComparingTo("110.00000000");
+        assertThat(position.getRealizedPnl()).isEqualByComparingTo("-1000.00000000");
+        assertThat(position.getProfitRate()).isEqualByComparingTo("-100.0000");
+        assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(2));
+        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(2));
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
+        assertThat(positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)).isEmpty();
+        assertThat(response.trading().position()).isNull();
+    }
+
+    @Test
+    void 여러_캔들을_advance_할_때_중간에_청산되면_closedAt은_청산_캔들_기준이고_currentTime은_마지막_캔들_기준이다() {
+        User user = createUserWithAccount("user-liquidation-multi-candle");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "100.00000000", "101.00000000", "95.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(2), "100.00000000", "101.00000000", "91.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(3), "100.00000000", "101.00000000", "89.00000000", "95.00000000");
+        saveCandle(asset, start.plusMinutes(4), "95.00000000", "96.00000000", "94.00000000", "95.00000000");
+        saveCandle(asset, start.plusMinutes(5), "95.00000000", "96.00000000", "94.00000000", "95.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        Long positionId = orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10)
+        ).positionId();
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 5);
+
+        Position position = positionRepository.findById(positionId).orElseThrow();
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.LIQUIDATED);
+        assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(4));
+        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(6));
+        assertThat(response.candles()).hasSize(5);
+        assertThat(response.trading().position()).isNull();
     }
 
     private User createUserWithAccount(String username) {
