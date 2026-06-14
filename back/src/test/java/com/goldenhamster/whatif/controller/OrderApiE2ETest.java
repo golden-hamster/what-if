@@ -229,6 +229,33 @@ class OrderApiE2ETest {
     }
 
     @Test
+    void 종료된_simulation에서는_시장가_주문을_생성할_수_없다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("이미 종료된 시뮬레이션입니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 지원하지_않는_레버리지이면_400을_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));

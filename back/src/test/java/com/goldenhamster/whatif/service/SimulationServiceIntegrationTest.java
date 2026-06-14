@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
@@ -18,8 +19,10 @@ import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationOpenPositionExistsException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -314,6 +317,110 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getExitPrice()).isEqualByComparingTo("110.00000000");
         assertThat(position.getRealizedPnl()).isEqualByComparingTo("-1000.00000000");
         assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(1));
+    }
+
+    @Test
+    void 열린_position이_없으면_simulation을_종료하고_최종_자산을_확정한다() {
+        User user = createUserWithAccount("user17");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime endTime = start.plusMinutes(10);
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        ));
+        simulation.changeCurrentTime(endTime);
+        account.depositAvailableBalance(price("500.00000000"));
+
+        LocalDateTime beforeFinish = LocalDateTime.now().minusSeconds(1);
+        SimulationFinishResponse response = simulationService.finishSimulationByUserId(user.getId());
+        LocalDateTime afterFinish = LocalDateTime.now().plusSeconds(1);
+
+        assertThat(simulation.getStatus()).isEqualTo(SimulationStatus.CLOSED);
+        assertThat(simulation.getEndTime()).isEqualTo(endTime);
+        assertThat(simulation.getFinalAsset()).isEqualByComparingTo("100500.00000000");
+        assertThat(simulation.getProfitRate()).isEqualByComparingTo("0.5000");
+        assertThat(simulation.getClosedAt()).isBetween(beforeFinish, afterFinish);
+        assertThat(response.simulationId()).isEqualTo(simulation.getId());
+        assertThat(response.assetSymbol()).isEqualTo("BTC");
+        assertThat(response.status()).isEqualTo(SimulationStatus.CLOSED);
+        assertThat(response.startTime()).isEqualTo(start);
+        assertThat(response.endTime()).isEqualTo(endTime);
+        assertThat(response.initialAsset()).isEqualByComparingTo("100000.00000000");
+        assertThat(response.finalAsset()).isEqualByComparingTo("100500.00000000");
+        assertThat(response.profitRate()).isEqualByComparingTo("0.5000");
+        assertThat(response.closedAt()).isBetween(beforeFinish, afterFinish);
+    }
+
+    @Test
+    void 열린_position이_있으면_simulation을_종료할_수_없다() {
+        User user = createUserWithAccount("user18");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        ));
+        account.withdrawAvailableBalance(price("1000.00000000"));
+        positionRepository.save(Position.open(
+                user,
+                asset,
+                simulation,
+                PositionSide.LONG,
+                price("100.00000000"),
+                price("100.00000000"),
+                10,
+                price("1000.00000000"),
+                start
+        ));
+
+        assertThatThrownBy(() -> simulationService.finishSimulationByUserId(user.getId()))
+                .isInstanceOf(SimulationOpenPositionExistsException.class)
+                .hasMessage("열린 포지션이 있어 시뮬레이션을 종료할 수 없습니다.");
+    }
+
+    @Test
+    void 이미_종료된_simulation은_다시_종료할_수_없다() {
+        User user = createUserWithAccount("user19");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        ));
+
+        simulationService.finishSimulationByUserId(user.getId());
+
+        assertThatThrownBy(() -> simulationService.finishSimulationByUserId(user.getId()))
+                .isInstanceOf(SimulationAlreadyClosedException.class)
+                .hasMessage("이미 종료된 시뮬레이션입니다.");
+    }
+
+    @Test
+    void 종료된_simulation은_진행할_수_없다() {
+        User user = createUserWithAccount("user20");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        ));
+        simulationService.finishSimulationByUserId(user.getId());
+
+        assertThatThrownBy(() -> simulationService.advanceSimulationByUserId(user.getId(), 1))
+                .isInstanceOf(SimulationAlreadyClosedException.class)
+                .hasMessage("이미 종료된 시뮬레이션입니다.");
     }
 
     @Test

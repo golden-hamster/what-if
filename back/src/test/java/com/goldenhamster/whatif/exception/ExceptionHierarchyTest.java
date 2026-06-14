@@ -55,6 +55,10 @@ class ExceptionHierarchyTest {
     void 열린_포지션_충돌_예외는_conflict_예외로_처리된다() {
         assertThat(new OpenPositionAlreadyExistsException())
                 .isInstanceOf(ConflictException.class);
+        assertThat(new SimulationOpenPositionExistsException())
+                .isInstanceOf(ConflictException.class);
+        assertThat(new SimulationAlreadyClosedException())
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test

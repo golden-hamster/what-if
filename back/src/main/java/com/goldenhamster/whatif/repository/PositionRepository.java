@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PositionRepository extends JpaRepository<Position, Long> {
 
     Optional<Position> findBySimulationIdAndStatus(Long simulationId, PositionStatus status);
+
+    boolean existsBySimulationIdAndStatus(Long simulationId, PositionStatus status);
 }
