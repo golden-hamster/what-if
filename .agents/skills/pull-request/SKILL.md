@@ -64,9 +64,10 @@ PR 본문은 리뷰어가 이전 대화나 작업 로그를 몰라도 이해할 
 - 기본 언어는 한국어다.
 - 빈 placeholder 섹션은 남기지 않는다.
 - public API, DB schema, 인증/권한 변경이 있으면 영향 범위에 명확히 적는다.
-- PR body에 긴 한글 본문이나 Mermaid가 있으면 PowerShell inline string 대신 `--body-file`을 우선 사용한다.
-  - 인코딩 깨짐을 막기 위해 UTF-8 파일로 작성한다.
-  - 임시 body 파일을 만들었다면 PR 갱신 후 삭제한다.
+- PR body에 긴 한글 본문이나 Mermaid가 있으면 실제 UTF-8 no BOM 파일을 만들고 `--body-file <path>`로 전달한다.
+  - PowerShell inline string, pipe, `--body-file -`는 사용하지 않는다.
+  - Windows PowerShell에서는 .NET `UTF8Encoding(false)`로 임시 body 파일을 만든다.
+  - PR 생성 또는 갱신 후 임시 body 파일은 삭제한다.
 
 ## 참고 섹션
 - 남은 위험:
