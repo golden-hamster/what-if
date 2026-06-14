@@ -2,8 +2,8 @@ package com.goldenhamster.whatif.dto.simulation.request;
 
 import jakarta.validation.constraints.NotNull;
 
-public record SimulationPlaybackSpeedRequest(
+public record SimulationAdvanceRequest(
         @NotNull
-        Integer speed
+        Integer count
 ) {
 }

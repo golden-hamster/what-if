@@ -2,7 +2,6 @@ package com.goldenhamster.whatif.controller;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,6 +80,17 @@ class SimulationApiE2ETest {
     void token이_없으면_simulation_candle을_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/simulations/me/candles")
                         .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void token이_없으면_simulation을_진행할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":1}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
                 .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
@@ -242,66 +252,46 @@ class SimulationApiE2ETest {
     }
 
     @Test
-    void token이_없으면_simulation_stream에_연결할_수_없다() throws Exception {
-        mockMvc.perform(get("/api/simulations/me/stream")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(401))
-                .andExpect(jsonPath("$.data").value(nullValue()));
-    }
+    void 지원하지_않는_진행_단위이면_400을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
 
-    @Test
-    void token이_없으면_simulation_배속을_변경할_수_없다() throws Exception {
-        mockMvc.perform(patch("/api/simulations/me/playback-speed")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"speed\":5}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(401))
-                .andExpect(jsonPath("$.data").value(nullValue()));
-    }
-
-    @Test
-    void 지원하지_않는_배속이면_400을_응답한다() throws Exception {
-        String token = signupAndExtractToken(uniqueUsername(), "password123!", "?댁궘");
-        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
-        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
-        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
-
-        mockMvc.perform(post("/api/simulations")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isCreated());
-
-        mockMvc.perform(patch("/api/simulations/me/playback-speed")
+        mockMvc.perform(post("/api/simulations/me/advance")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"speed\":2}"))
+                        .content("{\"count\":2}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("지원하지 않는 배속입니다."))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 진행 단위입니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
     @Test
-    void 활성_stream이_없으면_배속_변경은_409를_응답한다() throws Exception {
-        String token = signupAndExtractToken(uniqueUsername(), "password123!", "?댁궘");
+    void simulation을_요청한_count만큼_진행하고_새_candle과_거래_상태를_응답한다() throws Exception {
+        String username = uniqueUsername();
+        String token = signupAndExtractToken(username, "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
-        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
-        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "101.00000000");
+        createSimulation(username, asset, start);
 
-        mockMvc.perform(post("/api/simulations")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isCreated());
-
-        mockMvc.perform(patch("/api/simulations/me/playback-speed")
+        mockMvc.perform(post("/api/simulations/me/advance")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"speed\":5}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(409))
-                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션 스트림이 없습니다."))
-                .andExpect(jsonPath("$.data").value(nullValue()));
+                        .content("{\"count\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.timeframe").value("1m"))
+                .andExpect(jsonPath("$.data.candles.length()").value(1))
+                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candles[0].openPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.trading.account.availableBalance").isNumber())
+                .andExpect(jsonPath("$.data.trading.account.lockedBalance").isNumber())
+                .andExpect(jsonPath("$.data.trading.position").value(nullValue()))
+                .andExpect(jsonPath("$.data.trading.orders").isArray())
+                .andExpect(jsonPath("$.data.startTime").doesNotExist())
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist());
     }
 
     @Test
@@ -404,6 +394,16 @@ class SimulationApiE2ETest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
+    }
+
+    private void createSimulation(String username, Asset asset, LocalDateTime startTime) {
+        User user = userRepository.findByUsername(username).orElseThrow();
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                startTime,
+                price("100000.00000000")
+        ));
     }
 
     private void createMarketOrder(String token, String side, String margin, int leverage) throws Exception {

@@ -4,23 +4,23 @@ import com.goldenhamster.whatif.entity.Candle;
 import java.util.ArrayList;
 import java.util.List;
 
-public record SimulationStreamResponse(
+public record SimulationAdvanceResponse(
         String timeframe,
-        int speed,
-        List<SimulationCandleResponse> candles
+        List<SimulationCandleResponse> candles,
+        SimulationTradingResponse trading
 ) {
 
-    public static SimulationStreamResponse of(
+    public static SimulationAdvanceResponse of(
             String timeframe,
-            int speed,
             int firstSequence,
-            List<Candle> candles
+            List<Candle> candles,
+            SimulationTradingResponse trading
     ) {
         List<SimulationCandleResponse> responses = new ArrayList<>();
         for (int i = 0; i < candles.size(); i++) {
             responses.add(SimulationCandleResponse.from(firstSequence + i, candles.get(i)));
         }
 
-        return new SimulationStreamResponse(timeframe, speed, responses);
+        return new SimulationAdvanceResponse(timeframe, responses, trading);
     }
 }
