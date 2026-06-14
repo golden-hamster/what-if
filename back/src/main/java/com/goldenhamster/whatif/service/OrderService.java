@@ -17,6 +17,7 @@ import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InvalidOrderRequestException;
 import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.OrderRepository;
@@ -53,6 +54,7 @@ public class OrderService {
 
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
+        validateActiveSimulation(simulation);
         Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(AccountNotFoundException::new);
         Asset asset = simulation.getAsset();
@@ -90,6 +92,7 @@ public class OrderService {
     public MarketOrderResponse closeAllPosition(Long userId) {
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
+        validateActiveSimulation(simulation);
         Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(AccountNotFoundException::new);
         Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
@@ -270,6 +273,12 @@ public class OrderService {
             return OrderSide.valueOf(side.trim().toUpperCase(Locale.ROOT));
         } catch (RuntimeException exception) {
             throw new InvalidOrderRequestException("지원하지 않는 주문 방향입니다.");
+        }
+    }
+
+    private void validateActiveSimulation(Simulation simulation) {
+        if (!simulation.isActive()) {
+            throw new SimulationAlreadyClosedException();
         }
     }
 

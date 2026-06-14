@@ -2,6 +2,7 @@ package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingPositionResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
@@ -18,8 +19,10 @@ import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationOpenPositionExistsException;
 import com.goldenhamster.whatif.exception.UserNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
@@ -103,6 +106,7 @@ public class SimulationService {
         validateAdvanceCount(count);
 
         Simulation simulation = findSimulationByUserId(userId);
+        validateActiveSimulation(simulation);
         String assetSymbol = simulation.getAsset().getSymbol();
         List<Candle> candles = candleQueryService.findNextCandlesFrom(
                 assetSymbol,
@@ -124,6 +128,21 @@ public class SimulationService {
                 candles,
                 toTradingResponse(userId, simulation)
         );
+    }
+
+    @Transactional
+    public SimulationFinishResponse finishSimulationByUserId(Long userId) {
+        Simulation simulation = findSimulationByUserId(userId);
+        validateActiveSimulation(simulation);
+        validateNoOpenPosition(simulation);
+
+        Account account = accountRepository.findByUserId(userId)
+                .orElseThrow(AccountNotFoundException::new);
+        BigDecimal finalAsset = calculateFinalAsset(account);
+        BigDecimal profitRate = calculateSimulationProfitRate(finalAsset, simulation.getInitialAsset());
+        simulation.finish(finalAsset, profitRate, LocalDateTime.now());
+
+        return SimulationFinishResponse.from(simulation);
     }
 
     @Transactional
@@ -168,6 +187,18 @@ public class SimulationService {
     private Simulation findSimulationByUserId(Long userId) {
         return simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private void validateActiveSimulation(Simulation simulation) {
+        if (!simulation.isActive()) {
+            throw new SimulationAlreadyClosedException();
+        }
+    }
+
+    private void validateNoOpenPosition(Simulation simulation) {
+        if (positionRepository.existsBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)) {
+            throw new SimulationOpenPositionExistsException();
+        }
     }
 
     private void processLiquidation(Simulation simulation, List<Candle> candles) {
@@ -295,6 +326,19 @@ public class SimulationService {
 
     private BigDecimal calculateProfitRate(BigDecimal unrealizedPnl, BigDecimal margin) {
         return unrealizedPnl.divide(margin, 8, RoundingMode.HALF_UP)
+                .multiply(PERCENT)
+                .setScale(PROFIT_RATE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateFinalAsset(Account account) {
+        return account.getAvailableBalance()
+                .add(account.getLockedBalance())
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateSimulationProfitRate(BigDecimal finalAsset, BigDecimal initialAsset) {
+        return finalAsset.subtract(initialAsset)
+                .divide(initialAsset, 8, RoundingMode.HALF_UP)
                 .multiply(PERCENT)
                 .setScale(PROFIT_RATE_SCALE, RoundingMode.HALF_UP);
     }

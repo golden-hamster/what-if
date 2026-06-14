@@ -98,6 +98,16 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void token이_없으면_simulation을_종료할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -292,6 +302,48 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.trading.orders").isArray())
                 .andExpect(jsonPath("$.data.startTime").doesNotExist())
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
+    void 열린_position이_없으면_simulation을_종료하고_최종_결과를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        createSimulation(token);
+
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulationId").isNumber())
+                .andExpect(jsonPath("$.data.assetSymbol").value("BTC"))
+                .andExpect(jsonPath("$.data.status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.startTime").isString())
+                .andExpect(jsonPath("$.data.endTime").isString())
+                .andExpect(jsonPath("$.data.initialAsset").value(100000.00000000))
+                .andExpect(jsonPath("$.data.finalAsset").value(100000.00000000))
+                .andExpect(jsonPath("$.data.profitRate").value(0.0000))
+                .andExpect(jsonPath("$.data.closedAt").isString())
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
+    void 열린_position이_있으면_simulation_종료는_409를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+        createMarketOrder(token, "BUY", "1000.00000000", 10);
+
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("열린 포지션이 있어 시뮬레이션을 종료할 수 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
     @Test

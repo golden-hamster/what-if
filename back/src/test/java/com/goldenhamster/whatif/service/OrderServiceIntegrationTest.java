@@ -20,6 +20,7 @@ import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
 import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
+import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -430,6 +431,66 @@ class OrderServiceIntegrationTest {
         assertThatThrownBy(() -> orderService.closeAllPosition(user.getId()))
                 .isInstanceOf(OpenPositionNotFoundException.class)
                 .hasMessage("정리할 열린 포지션이 없습니다.");
+    }
+
+    @Test
+    void 종료된_simulation에서는_시장가_주문을_생성할_수_없다() {
+        User user = createUserWithAccount("order-user-closed-1", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime candleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime simulationTime = candleOpenTime.plusMinutes(1);
+        saveCandle(asset, candleOpenTime, "100.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, simulationTime, price("100000.00000000"))
+        );
+        simulation.finish(
+                price("100000.00000000"),
+                price("0.0000"),
+                simulationTime
+        );
+        MarketOrderCreateRequest request = new MarketOrderCreateRequest(
+                "BUY",
+                price("1000.00000000"),
+                10
+        );
+
+        assertThatThrownBy(() -> orderService.createMarketOrder(user.getId(), request))
+                .isInstanceOf(SimulationAlreadyClosedException.class)
+                .hasMessage("이미 종료된 시뮬레이션입니다.");
+    }
+
+    @Test
+    void 종료된_simulation에서는_closeAll을_실행할_수_없다() {
+        User user = createUserWithAccount("order-user-closed-2", "100000.00000000");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime candleOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime simulationTime = candleOpenTime.plusMinutes(1);
+        saveCandle(asset, candleOpenTime, "100.00000000");
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, simulationTime, price("100000.00000000"))
+        );
+        account.withdrawAvailableBalance(price("1000.00000000"));
+        positionRepository.save(Position.open(
+                user,
+                asset,
+                simulation,
+                PositionSide.LONG,
+                price("100.00000000"),
+                price("100.00000000"),
+                10,
+                price("1000.00000000"),
+                simulationTime
+        ));
+        simulation.finish(
+                price("99000.00000000"),
+                price("-1.0000"),
+                simulationTime
+        );
+
+        assertThatThrownBy(() -> orderService.closeAllPosition(user.getId()))
+                .isInstanceOf(SimulationAlreadyClosedException.class)
+                .hasMessage("이미 종료된 시뮬레이션입니다.");
     }
 
     @Test

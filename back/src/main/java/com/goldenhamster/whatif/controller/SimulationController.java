@@ -4,6 +4,7 @@ import com.goldenhamster.whatif.dto.ApiResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.security.AuthUser;
@@ -63,6 +64,14 @@ public class SimulationController {
             @Valid @RequestBody SimulationAdvanceRequest request
     ) {
         SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(authUser.id(), request.count());
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @PostMapping("/me/finish")
+    public ResponseEntity<ApiResponse<SimulationFinishResponse>> finishSimulation(
+            @AuthenticationPrincipal AuthUser authUser
+    ) {
+        SimulationFinishResponse response = simulationService.finishSimulationByUserId(authUser.id());
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

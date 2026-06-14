@@ -90,4 +90,16 @@ public class Simulation extends BaseEntity {
     public void changeCurrentTime(LocalDateTime currentTime) {
         this.currentTime = currentTime;
     }
+
+    public void finish(BigDecimal finalAsset, BigDecimal profitRate, LocalDateTime closedAt) {
+        this.endTime = currentTime;
+        this.finalAsset = finalAsset;
+        this.profitRate = profitRate;
+        this.closedAt = closedAt;
+        this.status = SimulationStatus.CLOSED;
+    }
+
+    public boolean isActive() {
+        return status == SimulationStatus.ACTIVE;
+    }
 }
