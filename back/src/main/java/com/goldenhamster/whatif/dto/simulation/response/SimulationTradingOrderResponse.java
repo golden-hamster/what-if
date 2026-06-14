@@ -13,10 +13,12 @@ public record SimulationTradingOrderResponse(
         OrderSide side,
         BigDecimal quantity,
         int leverage,
+        BigDecimal limitPrice,
         BigDecimal executedPrice,
         BigDecimal margin,
         OrderStatus status,
-        LocalDateTime executedAt
+        LocalDateTime executedAt,
+        LocalDateTime cancelledAt
 ) {
 
     public static SimulationTradingOrderResponse from(Order order) {
@@ -26,10 +28,12 @@ public record SimulationTradingOrderResponse(
                 order.getSide(),
                 order.getQuantity(),
                 order.getLeverage(),
+                order.getLimitPrice(),
                 order.getExecutedPrice(),
                 order.getMargin(),
                 order.getStatus(),
-                order.getExecutedAt()
+                order.getExecutedAt(),
+                order.getCancelledAt()
         );
     }
 }

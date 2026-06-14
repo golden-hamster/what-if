@@ -63,6 +63,24 @@ class OrderApiE2ETest {
     }
 
     @Test
+    void token이_없으면_지정가_주문을_생성할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/orders/limit")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10,
+                                  "limitPrice": 95
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_시장가_주문으로_포지션에_진입한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -102,6 +120,87 @@ class OrderApiE2ETest {
                 .andExpect(jsonPath("$.data.executedAt").doesNotExist())
                 .andExpect(jsonPath("$.data.openedAt").doesNotExist());
     }
+
+    @Test
+    void 인증된_사용자는_지정가_주문을_생성하고_취소한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+        MvcResult createResult = mockMvc.perform(post("/api/orders/limit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10,
+                                  "limitPrice": 95
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.message").value("CREATED"))
+                .andExpect(jsonPath("$.data.orderId").isNumber())
+                .andExpect(jsonPath("$.data.assetSymbol").value("BTC"))
+                .andExpect(jsonPath("$.data.side").value("BUY"))
+                .andExpect(jsonPath("$.data.quantity").isNumber())
+                .andExpect(jsonPath("$.data.leverage").value(10))
+                .andExpect(jsonPath("$.data.limitPrice").value(95.00000000))
+                .andExpect(jsonPath("$.data.margin").value(1000.00000000))
+                .andExpect(jsonPath("$.data.orderStatus").value("PENDING"))
+                .andExpect(jsonPath("$.data.executedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.cancelledAt").value(nullValue()))
+                .andReturn();
+
+        Long orderId = objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .path("data")
+                .path("orderId")
+                .asLong();
+
+        mockMvc.perform(post("/api/orders/{orderId}/cancel", orderId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.orderId").value(orderId))
+                .andExpect(jsonPath("$.data.orderStatus").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.cancelledAt").isString());
+    }
+
+    @Test
+    void 다른_사용자의_지정가_주문은_취소할_수_없다() throws Exception {
+        String ownerToken = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "민수");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(ownerToken);
+        MvcResult createResult = mockMvc.perform(post("/api/orders/limit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10,
+                                  "limitPrice": 95
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long orderId = objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .path("data")
+                .path("orderId")
+                .asLong();
+
+        mockMvc.perform(post("/api/orders/{orderId}/cancel", orderId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("주문을 찾을 수 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
 
     @Test
     void 인증된_사용자는_시장가_주문으로_반대_포지션으로_전환한다() throws Exception {

@@ -82,7 +82,8 @@ public class Order extends BaseEntity {
             BigDecimal executedPrice,
             BigDecimal margin,
             OrderStatus status,
-            LocalDateTime executedAt
+            LocalDateTime executedAt,
+            LocalDateTime cancelledAt
     ) {
         this.user = user;
         this.asset = asset;
@@ -96,6 +97,7 @@ public class Order extends BaseEntity {
         this.margin = margin;
         this.status = status;
         this.executedAt = executedAt;
+        this.cancelledAt = cancelledAt;
     }
 
     public static Order marketExecuted(
@@ -121,7 +123,60 @@ public class Order extends BaseEntity {
                 executedPrice,
                 margin,
                 OrderStatus.EXECUTED,
-                executedAt
+                executedAt,
+                null
         );
+    }
+
+    public static Order limitPending(
+            User user,
+            Asset asset,
+            Simulation simulation,
+            OrderSide side,
+            BigDecimal quantity,
+            int leverage,
+            BigDecimal limitPrice,
+            BigDecimal margin
+    ) {
+        return new Order(
+                user,
+                asset,
+                simulation,
+                OrderType.LIMIT,
+                side,
+                quantity,
+                leverage,
+                limitPrice,
+                null,
+                margin,
+                OrderStatus.PENDING,
+                null,
+                null
+        );
+    }
+
+    public boolean isPendingLimit() {
+        return orderType == OrderType.LIMIT && status == OrderStatus.PENDING;
+    }
+
+    public boolean shouldExecute(Candle candle) {
+        if (!isPendingLimit()) {
+            return false;
+        }
+        if (side == OrderSide.BUY) {
+            return candle.getLowPrice().compareTo(limitPrice) <= 0;
+        }
+        return candle.getHighPrice().compareTo(limitPrice) >= 0;
+    }
+
+    public void execute(BigDecimal executedPrice, LocalDateTime executedAt) {
+        this.executedPrice = executedPrice;
+        this.executedAt = executedAt;
+        status = OrderStatus.EXECUTED;
+    }
+
+    public void cancel(LocalDateTime cancelledAt) {
+        this.cancelledAt = cancelledAt;
+        status = OrderStatus.CANCELLED;
     }
 }

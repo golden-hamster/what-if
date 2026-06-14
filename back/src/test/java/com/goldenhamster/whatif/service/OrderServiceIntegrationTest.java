@@ -3,7 +3,9 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
+import com.goldenhamster.whatif.dto.order.response.LimitOrderResponse;
 import com.goldenhamster.whatif.dto.order.response.MarketOrderResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
@@ -19,6 +21,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
+import com.goldenhamster.whatif.exception.InvalidOrderStateException;
 import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.repository.AccountRepository;
@@ -434,6 +437,79 @@ class OrderServiceIntegrationTest {
     }
 
     @Test
+    void 지정가_BUY_주문은_PENDING으로_저장하고_증거금을_잠근다() {
+        User user = createUserWithAccount("limit-order-user-1", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime simulationTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        simulationRepository.save(Simulation.create(user, asset, simulationTime, price("100000.00000000")));
+        LimitOrderCreateRequest request = new LimitOrderCreateRequest(
+                "BUY",
+                price("1000.00000000"),
+                10,
+                price("100.00000000")
+        );
+
+        LimitOrderResponse response = orderService.createLimitOrder(user.getId(), request);
+
+        Order order = orderRepository.findById(response.orderId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.assetSymbol()).isEqualTo("BTC");
+        assertThat(response.side()).isEqualTo(OrderSide.BUY);
+        assertThat(response.quantity()).isEqualByComparingTo("100.00000000");
+        assertThat(response.leverage()).isEqualTo(10);
+        assertThat(response.limitPrice()).isEqualByComparingTo("100.00000000");
+        assertThat(response.margin()).isEqualByComparingTo("1000.00000000");
+        assertThat(response.orderStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(response.executedAt()).isNull();
+        assertThat(response.cancelledAt()).isNull();
+        assertThat(order.getOrderType()).isEqualTo(OrderType.LIMIT);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getExecutedPrice()).isNull();
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
+        assertThat(account.getLockedBalance()).isEqualByComparingTo("1000.00000000");
+    }
+
+    @Test
+    void 지정가_주문을_취소하면_잠긴_증거금을_사용_가능_잔액으로_복구한다() {
+        User user = createUserWithAccount("limit-order-user-2", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime simulationTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        simulationRepository.save(Simulation.create(user, asset, simulationTime, price("100000.00000000")));
+        LimitOrderResponse created = orderService.createLimitOrder(
+                user.getId(),
+                new LimitOrderCreateRequest("SELL", price("500.00000000"), 20, price("200.00000000"))
+        );
+
+        LimitOrderResponse response = orderService.cancelLimitOrder(user.getId(), created.orderId());
+
+        Order order = orderRepository.findById(response.orderId()).orElseThrow();
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        assertThat(response.orderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(response.cancelledAt()).isEqualTo(simulationTime);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getCancelledAt()).isEqualTo(simulationTime);
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("100000.00000000");
+        assertThat(account.getLockedBalance()).isEqualByComparingTo("0.00000000");
+    }
+
+    @Test
+    void 대기중이_아닌_지정가_주문은_취소할_수_없다() {
+        User user = createUserWithAccount("limit-order-user-3", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime simulationTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        simulationRepository.save(Simulation.create(user, asset, simulationTime, price("100000.00000000")));
+        LimitOrderResponse created = orderService.createLimitOrder(
+                user.getId(),
+                new LimitOrderCreateRequest("BUY", price("1000.00000000"), 10, price("100.00000000"))
+        );
+        orderService.cancelLimitOrder(user.getId(), created.orderId());
+
+        assertThatThrownBy(() -> orderService.cancelLimitOrder(user.getId(), created.orderId()))
+                .isInstanceOf(InvalidOrderStateException.class)
+                .hasMessage("대기 중인 지정가 주문만 취소할 수 있습니다.");
+    }
+
+    @Test
     void 종료된_simulation에서는_시장가_주문을_생성할_수_없다() {
         User user = createUserWithAccount("order-user-closed-1", "100000.00000000");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -455,6 +531,31 @@ class OrderServiceIntegrationTest {
         );
 
         assertThatThrownBy(() -> orderService.createMarketOrder(user.getId(), request))
+                .isInstanceOf(SimulationAlreadyClosedException.class)
+                .hasMessage("이미 종료된 시뮬레이션입니다.");
+    }
+
+    @Test
+    void 종료된_simulation에서는_지정가_주문을_생성할_수_없다() {
+        User user = createUserWithAccount("limit-order-user-closed-1", "100000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime simulationTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        Simulation simulation = simulationRepository.save(
+                Simulation.create(user, asset, simulationTime, price("100000.00000000"))
+        );
+        simulation.finish(
+                price("100000.00000000"),
+                price("0.0000"),
+                simulationTime
+        );
+        LimitOrderCreateRequest request = new LimitOrderCreateRequest(
+                "BUY",
+                price("1000.00000000"),
+                10,
+                price("100.00000000")
+        );
+
+        assertThatThrownBy(() -> orderService.createLimitOrder(user.getId(), request))
                 .isInstanceOf(SimulationAlreadyClosedException.class)
                 .hasMessage("이미 종료된 시뮬레이션입니다.");
     }
@@ -508,6 +609,24 @@ class OrderServiceIntegrationTest {
         );
 
         assertThatThrownBy(() -> orderService.createMarketOrder(user.getId(), request))
+                .isInstanceOf(InsufficientBalanceException.class)
+                .hasMessage("사용 가능한 잔액이 부족합니다.");
+    }
+
+    @Test
+    void 사용_가능_잔액보다_큰_증거금이면_지정가_주문을_생성할_수_없다() {
+        User user = createUserWithAccount("limit-order-user-4", "1000.00000000");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime simulationTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        simulationRepository.save(Simulation.create(user, asset, simulationTime, price("1000.00000000")));
+        LimitOrderCreateRequest request = new LimitOrderCreateRequest(
+                "BUY",
+                price("1000.00000001"),
+                10,
+                price("100.00000000")
+        );
+
+        assertThatThrownBy(() -> orderService.createLimitOrder(user.getId(), request))
                 .isInstanceOf(InsufficientBalanceException.class)
                 .hasMessage("사용 가능한 잔액이 부족합니다.");
     }
