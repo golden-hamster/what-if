@@ -1,7 +1,9 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
+import com.goldenhamster.whatif.dto.order.response.LimitOrderResponse;
 import com.goldenhamster.whatif.dto.order.response.MarketOrderResponse;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.OrderService;
@@ -10,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,6 +34,26 @@ public class OrderController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.created(response));
+    }
+
+    @PostMapping("/limit")
+    public ResponseEntity<ApiResponse<LimitOrderResponse>> createLimitOrder(
+            @AuthenticationPrincipal AuthUser authUser,
+            @Valid @RequestBody LimitOrderCreateRequest request
+    ) {
+        LimitOrderResponse response = orderService.createLimitOrder(authUser.id(), request);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(ApiResponse.created(response));
+    }
+
+    @PostMapping("/{orderId}/cancel")
+    public ResponseEntity<ApiResponse<LimitOrderResponse>> cancelLimitOrder(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long orderId
+    ) {
+        LimitOrderResponse response = orderService.cancelLimitOrder(authUser.id(), orderId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
     @PostMapping("/market/close-all")

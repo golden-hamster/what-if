@@ -23,6 +23,7 @@ import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationOpenPositionExistsException;
+import com.goldenhamster.whatif.exception.SimulationPendingOrderExistsException;
 import com.goldenhamster.whatif.exception.UserNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
@@ -69,6 +70,7 @@ public class SimulationService {
     private final PositionRepository positionRepository;
     private final SimulationRepository simulationRepository;
     private final CandleQueryService candleQueryService;
+    private final OrderService orderService;
 
     @Transactional
     public SimulationResponse getSimulationByUserId(Long userId) {
@@ -119,7 +121,7 @@ public class SimulationService {
         }
 
         int firstSequence = calculateNextSequence(simulation, assetSymbol);
-        processLiquidation(simulation, candles);
+        processOrdersAndLiquidation(simulation, candles);
         simulation.changeCurrentTime(calculateCandleAvailableTime(candles.get(candles.size() - 1)));
 
         return SimulationAdvanceResponse.of(
@@ -135,6 +137,7 @@ public class SimulationService {
         Simulation simulation = findSimulationByUserId(userId);
         validateActiveSimulation(simulation);
         validateNoOpenPosition(simulation);
+        validateNoPendingLimitOrder(simulation);
 
         Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(AccountNotFoundException::new);
@@ -201,7 +204,21 @@ public class SimulationService {
         }
     }
 
-    private void processLiquidation(Simulation simulation, List<Candle> candles) {
+    private void validateNoPendingLimitOrder(Simulation simulation) {
+        if (orderRepository.existsPendingLimitOrderBySimulationId(simulation.getId())) {
+            throw new SimulationPendingOrderExistsException();
+        }
+    }
+
+    private void processOrdersAndLiquidation(Simulation simulation, List<Candle> candles) {
+        for (Candle candle : candles) {
+            LocalDateTime availableTime = calculateCandleAvailableTime(candle);
+            orderService.executePendingLimitOrders(simulation, candle, availableTime);
+            processLiquidation(simulation, candle, availableTime);
+        }
+    }
+
+    private void processLiquidation(Simulation simulation, Candle candle, LocalDateTime liquidatedAt) {
         Position position = positionRepository
                 .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
                 .orElse(null);
@@ -209,11 +226,8 @@ public class SimulationService {
             return;
         }
 
-        for (Candle candle : candles) {
-            if (position.shouldLiquidate(candle)) {
-                position.liquidate(calculateCandleAvailableTime(candle));
-                return;
-            }
+        if (position.shouldLiquidate(candle)) {
+            position.liquidate(liquidatedAt);
         }
     }
 

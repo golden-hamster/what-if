@@ -3,6 +3,7 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
@@ -11,6 +12,8 @@ import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
+import com.goldenhamster.whatif.entity.Order;
+import com.goldenhamster.whatif.entity.OrderStatus;
 import com.goldenhamster.whatif.entity.Position;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
@@ -24,9 +27,11 @@ import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationOpenPositionExistsException;
+import com.goldenhamster.whatif.exception.SimulationPendingOrderExistsException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
+import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
@@ -61,6 +66,9 @@ class SimulationServiceIntegrationTest {
 
     @Autowired
     private CandleRepository candleRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
 
     @Autowired
     private SimulationRepository simulationRepository;
@@ -542,6 +550,133 @@ class SimulationServiceIntegrationTest {
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(6));
         assertThat(response.candles()).hasSize(5);
         assertThat(response.trading().position()).isNull();
+    }
+
+    @Test
+    void advance_중_BUY_지정가_주문이_체결되면_LONG_포지션을_생성하고_잠긴_증거금을_사용한다() {
+        User user = createUserWithAccount("user-limit-advance-long");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "100.00000000", "101.00000000", "94.00000000", "100.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        Long orderId = orderService.createLimitOrder(
+                user.getId(),
+                new LimitOrderCreateRequest("BUY", price("1000.00000000"), 10, price("95.00000000"))
+        ).orderId();
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 1);
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(order.getExecutedPrice()).isEqualByComparingTo("95.00000000");
+        assertThat(order.getExecutedAt()).isEqualTo(start.plusMinutes(2));
+        assertThat(position.getSide()).isEqualTo(PositionSide.LONG);
+        assertThat(position.getEntryPrice()).isEqualByComparingTo("95.00000000");
+        assertThat(position.getQuantity()).isEqualByComparingTo("105.26315789");
+        assertThat(position.getLiquidationPrice()).isEqualByComparingTo("85.50000000");
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
+        assertThat(account.getLockedBalance()).isEqualByComparingTo("0.00000000");
+        assertThat(response.trading().position().side()).isEqualTo(PositionSide.LONG);
+        assertThat(response.trading().orders().get(0).limitPrice()).isEqualByComparingTo("95.00000000");
+        assertThat(response.trading().orders().get(0).status()).isEqualTo(OrderStatus.EXECUTED);
+    }
+
+    @Test
+    void advance_중_SELL_지정가_주문이_체결되면_SHORT_포지션을_생성한다() {
+        User user = createUserWithAccount("user-limit-advance-short");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "100.00000000", "106.00000000", "99.00000000", "100.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        Long orderId = orderService.createLimitOrder(
+                user.getId(),
+                new LimitOrderCreateRequest("SELL", price("1000.00000000"), 10, price("105.00000000"))
+        ).orderId();
+
+        simulationService.advanceSimulationByUserId(user.getId(), 1);
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(order.getExecutedPrice()).isEqualByComparingTo("105.00000000");
+        assertThat(position.getSide()).isEqualTo(PositionSide.SHORT);
+        assertThat(position.getEntryPrice()).isEqualByComparingTo("105.00000000");
+        assertThat(position.getQuantity()).isEqualByComparingTo("95.23809523");
+        assertThat(position.getLiquidationPrice()).isEqualByComparingTo("115.50000000");
+    }
+
+    @Test
+    void 같은_candle에서_지정가_체결과_청산_조건이_함께_충족되면_체결한_뒤_청산한다() {
+        User user = createUserWithAccount("user-limit-liquidation-same-candle");
+        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "100.00000000", "100.00000000", "80.00000000", "95.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        Long orderId = orderService.createLimitOrder(
+                user.getId(),
+                new LimitOrderCreateRequest("BUY", price("1000.00000000"), 10, price("90.00000000"))
+        ).orderId();
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 1);
+
+        Order order = orderRepository.findById(orderId).orElseThrow();
+        Position position = positionRepository.findAll().stream()
+                .filter(candidate -> candidate.getSimulation().getId().equals(simulation.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(position.getStatus()).isEqualTo(PositionStatus.LIQUIDATED);
+        assertThat(position.getEntryPrice()).isEqualByComparingTo("90.00000000");
+        assertThat(position.getExitPrice()).isEqualByComparingTo("81.00000000");
+        assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(2));
+        assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
+        assertThat(account.getLockedBalance()).isEqualByComparingTo("0.00000000");
+        assertThat(response.trading().position()).isNull();
+    }
+
+    @Test
+    void 대기중인_지정가_주문이_있으면_simulation을_종료할_수_없다() {
+        User user = createUserWithAccount("user-limit-finish-blocked");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        orderService.createLimitOrder(
+                user.getId(),
+                new LimitOrderCreateRequest("BUY", price("1000.00000000"), 10, price("90.00000000"))
+        );
+
+        assertThatThrownBy(() -> simulationService.finishSimulationByUserId(user.getId()))
+                .isInstanceOf(SimulationPendingOrderExistsException.class)
+                .hasMessage("대기 중인 지정가 주문이 있어 시뮬레이션을 종료할 수 없습니다.");
     }
 
     private User createUserWithAccount(String username) {

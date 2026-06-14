@@ -27,6 +27,8 @@ class ExceptionHierarchyTest {
                 .isInstanceOf(NotFoundException.class);
         assertThat(new AccountNotFoundException())
                 .isInstanceOf(NotFoundException.class);
+        assertThat(new OrderNotFoundException())
+                .isInstanceOf(NotFoundException.class);
         assertThat(new AssetNotFoundException())
                 .isInstanceOf(NotFoundException.class);
         assertThat(new CandleDataNotFoundException("BTC 1m 캔들 데이터가 없습니다."))
@@ -49,6 +51,8 @@ class ExceptionHierarchyTest {
                 .isInstanceOf(BadRequestException.class);
         assertThat(new InsufficientBalanceException())
                 .isInstanceOf(BadRequestException.class);
+        assertThat(new InsufficientLockedBalanceException())
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -57,7 +61,11 @@ class ExceptionHierarchyTest {
                 .isInstanceOf(ConflictException.class);
         assertThat(new SimulationOpenPositionExistsException())
                 .isInstanceOf(ConflictException.class);
+        assertThat(new SimulationPendingOrderExistsException())
+                .isInstanceOf(ConflictException.class);
         assertThat(new SimulationAlreadyClosedException())
+                .isInstanceOf(ConflictException.class);
+        assertThat(new InvalidOrderStateException("대기 중인 지정가 주문만 취소할 수 있습니다."))
                 .isInstanceOf(ConflictException.class);
     }
 

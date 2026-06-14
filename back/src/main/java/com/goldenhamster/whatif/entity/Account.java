@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.entity;
 
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
+import com.goldenhamster.whatif.exception.InsufficientLockedBalanceException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -57,5 +58,19 @@ public class Account extends BaseEntity {
 
     public void depositAvailableBalance(BigDecimal amount) {
         availableBalance = availableBalance.add(amount);
+    }
+
+    public void lockAvailableBalance(BigDecimal amount) {
+        withdrawAvailableBalance(amount);
+        lockedBalance = lockedBalance.add(amount);
+    }
+
+    public void releaseLockedBalance(BigDecimal amount) {
+        if (lockedBalance.compareTo(amount) < 0) {
+            throw new InsufficientLockedBalanceException();
+        }
+
+        lockedBalance = lockedBalance.subtract(amount);
+        depositAvailableBalance(amount);
     }
 }
