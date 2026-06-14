@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, type FormEvent, useEffect, useState } from 'react'
+import { lazy, Suspense, type FormEvent, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
@@ -8,16 +8,23 @@ import {
   type MarketOrderSide,
 } from '../shared/api/orderApi'
 import {
-  changeMySimulationPlaybackSpeed,
-  connectMySimulationStream,
+  advanceMySimulation,
+  finishMySimulation,
+  getMySimulation,
   getMySimulationCandles,
   getMySimulationTrading,
   mySimulationCandlesQueryKey,
+  mySimulationQueryKey,
   mySimulationTradingQueryKey,
 } from '../shared/api/simulationApi'
 import type {
+  SimulationAdvanceCount,
+  SimulationAdvanceResponse,
   SimulationCandleResponse,
+  SimulationFinishResponse,
+  SimulationResponse,
   SimulationTradingPositionResponse,
+  SimulationTradingResponse,
 } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
 import { useAuth } from '../shared/auth/useAuth'
@@ -25,14 +32,13 @@ import { UserMenu } from '../shared/components/UserMenu'
 
 const candleLimit = 100
 const timeframe = '1m'
-const playbackSpeeds = [1, 5, 10, 30] as const
+const advanceCounts = [1, 5, 20, 50, 100] as const
 const leverageOptions = [1, 2, 5, 10, 20, 50, 100] as const
 const TradingChart = lazy(() =>
   import('./TradingChart').then((module) => ({ default: module.TradingChart })),
 )
 
 type ChartMode = 'candle' | 'line'
-type StreamStatus = 'closed' | 'connecting' | 'error' | 'idle' | 'live' | 'retrying'
 
 const priceFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
@@ -64,15 +70,18 @@ export function TradingPage() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
+  const [selectedAdvanceCount, setSelectedAdvanceCount] = useState<SimulationAdvanceCount>(1)
   const [leverage, setLeverage] = useState<number>(10)
   const [margin, setMargin] = useState<string>('1000')
   const [orderSide, setOrderSide] = useState<MarketOrderSide>('BUY')
-  const [streamCandles, setStreamCandles] = useState<SimulationCandleResponse[]>([])
-  const [streamError, setStreamError] = useState<string | null>(null)
-  const [streamRequestKey, setStreamRequestKey] = useState(0)
-  const [streamSpeed, setStreamSpeed] = useState<number>(1)
-  const [streamStatus, setStreamStatus] = useState<StreamStatus>('idle')
-  const [lastStreamTimeframe, setLastStreamTimeframe] = useState<string | null>(null)
+  const [advancedCandles, setAdvancedCandles] = useState<SimulationCandleResponse[]>([])
+  const [isFinishConfirmOpen, setIsFinishConfirmOpen] = useState(false)
+
+  const simulationQuery = useQuery({
+    queryFn: getMySimulation,
+    queryKey: mySimulationQueryKey,
+    retry: false,
+  })
 
   const candlesQuery = useQuery({
     queryFn: () => getMySimulationCandles({ limit: candleLimit, timeframe }),
@@ -86,10 +95,34 @@ export function TradingPage() {
     retry: false,
   })
 
-  const speedMutation = useMutation<void, Error, number>({
-    mutationFn: changeMySimulationPlaybackSpeed,
-    onSuccess: (_, speed) => {
-      setStreamSpeed(speed)
+  const advanceMutation = useMutation<SimulationAdvanceResponse, Error, SimulationAdvanceCount>({
+    mutationFn: advanceMySimulation,
+    onSuccess: (response) => {
+      setAdvancedCandles((currentCandles) =>
+        mergeCandles(currentCandles, response.candles).slice(-candleLimit),
+      )
+      queryClient.setQueryData<SimulationTradingResponse>(
+        mySimulationTradingQueryKey,
+        response.trading,
+      )
+    },
+  })
+
+  const finishMutation = useMutation<SimulationFinishResponse, Error>({
+    mutationFn: finishMySimulation,
+    onSuccess: (response) => {
+      setIsFinishConfirmOpen(false)
+      queryClient.setQueryData<SimulationResponse | undefined>(
+        mySimulationQueryKey,
+        (currentSimulation) =>
+          currentSimulation === undefined
+            ? currentSimulation
+            : { ...currentSimulation, status: response.status },
+      )
+      void queryClient.invalidateQueries({ queryKey: mySimulationTradingQueryKey })
+    },
+    onError: () => {
+      setIsFinishConfirmOpen(false)
     },
   })
 
@@ -112,75 +145,50 @@ export function TradingPage() {
     },
   })
 
-  useEffect(() => {
-    if (candlesQuery.status !== 'success') {
-      return
-    }
-
-    const controller = new AbortController()
-
-    void connectMySimulationStream({
-      onClose: () => {
-        setStreamStatus('closed')
-      },
-      onError: (error) => {
-        setStreamError(getErrorMessage(error))
-        setStreamStatus('retrying')
-      },
-      onMessage: (response) => {
-        setStreamError(null)
-        setStreamSpeed(response.speed)
-        setStreamStatus('live')
-        setLastStreamTimeframe(response.timeframe)
-        setStreamCandles((currentCandles) =>
-          mergeCandles(currentCandles, response.candles).slice(-candleLimit),
-        )
-      },
-      onOpen: () => {
-        setStreamError(null)
-        setStreamStatus('live')
-      },
-      signal: controller.signal,
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) {
-        setStreamError(getErrorMessage(error))
-        setStreamStatus('error')
-      }
-    })
-
-    return () => {
-      controller.abort()
-    }
-  }, [candlesQuery.status, streamRequestKey])
-
-  const candles = mergeCandles(candlesQuery.data?.candles ?? [], streamCandles).slice(-candleLimit)
-  const effectiveStreamStatus =
-    candlesQuery.status === 'success' && streamStatus === 'idle' ? 'connecting' : streamStatus
-  const marketStatus = getMarketStatus(candlesQuery.status, effectiveStreamStatus, candles.length)
-  const speedErrorMessage = getNullableErrorMessage(speedMutation.error)
+  const finishResult = finishMutation.data ?? null
+  const isSimulationClosed =
+    finishResult?.status === 'CLOSED' || simulationQuery.data?.status === 'CLOSED'
+  const candles = mergeCandles(candlesQuery.data?.candles ?? [], advancedCandles).slice(-candleLimit)
+  const advanceErrorMessage = getNullableErrorMessage(advanceMutation.error)
   const orderErrorMessage = getNullableErrorMessage(orderMutation.error)
   const closeAllErrorMessage = getNullableErrorMessage(closeAllMutation.error)
-  const isSpeedControlDisabled = effectiveStreamStatus !== 'live' || speedMutation.isPending
-  const currentTimeframe = lastStreamTimeframe ?? candlesQuery.data?.timeframe ?? timeframe
+  const finishErrorMessage = getNullableErrorMessage(finishMutation.error)
+  const isAdvanceDisabled =
+    isSimulationClosed ||
+    candlesQuery.isLoading ||
+    candlesQuery.isError ||
+    advanceMutation.isPending
+  const currentTimeframe = advanceMutation.data?.timeframe ?? candlesQuery.data?.timeframe ?? timeframe
   const tradingState = tradingQuery.data
   const currentPosition = tradingState?.position ?? null
   const marginValue = Number(margin)
   const isOrderDisabled =
+    isSimulationClosed ||
     orderMutation.isPending ||
     tradingQuery.isLoading ||
     tradingQuery.isError ||
     !Number.isFinite(marginValue) ||
     marginValue <= 0
   const isCloseAllDisabled =
+    isSimulationClosed ||
     currentPosition === null ||
     closeAllMutation.isPending ||
     orderMutation.isPending ||
     tradingQuery.isFetching ||
     tradingQuery.isError
+  const isFinishDisabled =
+    isSimulationClosed ||
+    finishMutation.isPending ||
+    simulationQuery.isLoading ||
+    simulationQuery.isError
 
-  function handleSpeedChange(speed: number) {
-    speedMutation.reset()
-    speedMutation.mutate(speed)
+  function handleAdvance() {
+    if (isAdvanceDisabled) {
+      return
+    }
+
+    advanceMutation.reset()
+    advanceMutation.mutate(selectedAdvanceCount)
   }
 
   function handleOrderSubmit(event: FormEvent<HTMLFormElement>) {
@@ -203,10 +211,27 @@ export function TradingPage() {
     closeAllMutation.mutate()
   }
 
-  function handleReconnect() {
-    setStreamError(null)
-    setStreamStatus('connecting')
-    setStreamRequestKey((currentKey) => currentKey + 1)
+  function handleOpenFinishConfirm() {
+    if (isFinishDisabled) {
+      return
+    }
+
+    setIsFinishConfirmOpen(true)
+  }
+
+  function handleCloseFinishConfirm() {
+    if (!finishMutation.isPending) {
+      setIsFinishConfirmOpen(false)
+    }
+  }
+
+  function handleConfirmFinish() {
+    if (isFinishDisabled) {
+      return
+    }
+
+    finishMutation.reset()
+    finishMutation.mutate()
   }
 
   return (
@@ -225,12 +250,27 @@ export function TradingPage() {
               <span className="label">Market</span>
               <h2>BTCUSDT {currentTimeframe}</h2>
             </div>
-            <span className="status-pill" data-tone={marketStatus.tone}>
-              {marketStatus.label}
-            </span>
+            <button
+              className="finish-button panel-finish-button"
+              disabled={isFinishDisabled}
+              onClick={handleOpenFinishConfirm}
+              type="button"
+            >
+              {isSimulationClosed
+                ? 'Simulation Closed'
+                : finishMutation.isPending
+                  ? 'Finishing'
+                  : 'Finish Simulation'}
+            </button>
           </div>
 
           {candlesQuery.isLoading ? <p className="status-message">캔들 조회 중</p> : null}
+
+          {finishErrorMessage !== null ? (
+            <p className="error-message" role="alert">
+              {finishErrorMessage}
+            </p>
+          ) : null}
 
           {candlesQuery.isError ? (
             <div className="feedback-panel" role="alert">
@@ -246,16 +286,6 @@ export function TradingPage() {
             </div>
           ) : null}
 
-          {streamError !== null ? (
-            <div className="feedback-panel stream-feedback" role="alert">
-              <strong>시뮬레이션 스트림 상태를 확인해 주세요.</strong>
-              <p>{streamError}</p>
-              <button className="secondary-action" onClick={handleReconnect} type="button">
-                스트림 다시 연결
-              </button>
-            </div>
-          ) : null}
-
           {!candlesQuery.isLoading && !candlesQuery.isError && candles.length === 0 ? (
             <div className="empty-state">
               <strong>표시할 캔들이 없습니다.</strong>
@@ -264,67 +294,80 @@ export function TradingPage() {
           ) : null}
 
           {candles.length > 0 ? (
-            <>
-              <div className="market-workspace">
-                <section className="chart-workbench">
-                  <div className="chart-toolbar">
-                    <div
-                      className="segmented-control chart-mode"
-                      role="tablist"
-                      aria-label="Chart mode"
+            <div className="market-workspace">
+              <section className="chart-workbench">
+                <div className="chart-toolbar">
+                  <div
+                    className="segmented-control chart-mode"
+                    role="tablist"
+                    aria-label="Chart mode"
+                  >
+                    <button
+                      aria-selected={chartMode === 'candle'}
+                      onClick={() => setChartMode('candle')}
+                      role="tab"
+                      type="button"
                     >
-                      <button
-                        aria-selected={chartMode === 'candle'}
-                        onClick={() => setChartMode('candle')}
-                        role="tab"
-                        type="button"
-                      >
-                        Candle
-                      </button>
-                      <button
-                        aria-selected={chartMode === 'line'}
-                        onClick={() => setChartMode('line')}
-                        role="tab"
-                        type="button"
-                      >
-                        Line
-                      </button>
-                    </div>
+                      Candle
+                    </button>
+                    <button
+                      aria-selected={chartMode === 'line'}
+                      onClick={() => setChartMode('line')}
+                      role="tab"
+                      type="button"
+                    >
+                      Line
+                    </button>
+                  </div>
 
-                    <div className="speed-control" aria-label="Playback speed">
-                      {playbackSpeeds.map((speed) => (
+                  <div className="advance-actions">
+                    <div
+                      className="advance-control"
+                      role="radiogroup"
+                      aria-label="진행 캔들 수"
+                    >
+                      {advanceCounts.map((count) => (
                         <button
-                          aria-pressed={streamSpeed === speed}
-                          disabled={isSpeedControlDisabled}
-                          key={speed}
-                          onClick={() => handleSpeedChange(speed)}
+                          aria-checked={selectedAdvanceCount === count}
+                          disabled={isSimulationClosed || advanceMutation.isPending}
+                          key={count}
+                          onClick={() => setSelectedAdvanceCount(count)}
+                          role="radio"
                           type="button"
                         >
-                          {speed}x
+                          {count}개
                         </button>
                       ))}
                     </div>
+                    <button
+                      className="advance-submit"
+                      disabled={isAdvanceDisabled}
+                      onClick={handleAdvance}
+                      type="button"
+                    >
+                      {advanceMutation.isPending ? '진행 중' : '진행'}
+                    </button>
                   </div>
+                </div>
 
-                  {speedErrorMessage !== null ? (
-                    <p className="error-message">{speedErrorMessage}</p>
-                  ) : null}
+                {advanceErrorMessage !== null ? (
+                  <p className="error-message" role="alert">
+                    {advanceErrorMessage}
+                  </p>
+                ) : null}
 
-                  <Suspense
-                    fallback={
-                      <div
-                        aria-label="차트 로딩 중"
-                        className="candle-chart trading-view-chart chart-loading"
-                      />
-                    }
-                  >
-                    <TradingChart candles={candles} mode={chartMode} />
-                  </Suspense>
-
-                </section>
-
-              </div>
-            </>
+                <Suspense
+                  fallback={
+                    <div
+                      aria-label="차트 로딩 중"
+                      className="candle-chart trading-view-chart chart-loading"
+                    />
+                  }
+                >
+                  <TradingChart candles={candles} mode={chartMode} />
+                </Suspense>
+              </section>
+            </div>
           ) : null}
         </section>
 
@@ -368,9 +411,38 @@ export function TradingPage() {
                   <dt>Mode</dt>
                   <dd>One-way</dd>
                 </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd>{isSimulationClosed ? 'Closed' : 'Active'}</dd>
+                </div>
               </dl>
             ) : null}
           </section>
+
+          {finishResult !== null ? (
+            <section className="side-section finish-section">
+              <div className="side-section-header">
+                <div>
+                  <span className="label">Simulation</span>
+                  <h2>Closed</h2>
+                </div>
+              </div>
+              <dl className="compact-list finish-summary">
+                <div>
+                  <dt>Final Asset</dt>
+                  <dd>{formatUsd(finishResult.finalAsset)}</dd>
+                </div>
+                <div data-tone={getToneFromNumber(finishResult.profitRate)}>
+                  <dt>Profit Rate</dt>
+                  <dd>{formatPercent(toNullableNumber(finishResult.profitRate))}</dd>
+                </div>
+                <div>
+                  <dt>Closed At</dt>
+                  <dd>{formatDateTime(finishResult.closedAt)}</dd>
+                </div>
+              </dl>
+            </section>
+          ) : null}
 
           <form className="order-ticket" onSubmit={handleOrderSubmit}>
             <span className="label">Market Order</span>
@@ -423,7 +495,11 @@ export function TradingPage() {
               disabled={isOrderDisabled}
               type="submit"
             >
-              {orderMutation.isPending ? 'Submitting' : `Market ${orderSide}`}
+              {isSimulationClosed
+                ? 'Simulation Closed'
+                : orderMutation.isPending
+                  ? 'Submitting'
+                  : `Market ${orderSide}`}
             </button>
 
             {orderErrorMessage !== null ? (
@@ -438,11 +514,72 @@ export function TradingPage() {
           closeAllErrorMessage={closeAllErrorMessage}
           isCloseAllDisabled={isCloseAllDisabled}
           isCloseAllPending={closeAllMutation.isPending}
+          isSimulationClosed={isSimulationClosed}
           onCloseAll={handleCloseAll}
           position={currentPosition}
         />
       </section>
+
+      {isFinishConfirmOpen ? (
+        <FinishSimulationModal
+          isPending={finishMutation.isPending}
+          onCancel={handleCloseFinishConfirm}
+          onConfirm={handleConfirmFinish}
+        />
+      ) : null}
     </main>
+  )
+}
+
+interface FinishSimulationModalProps {
+  isPending: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+function FinishSimulationModal({
+  isPending,
+  onCancel,
+  onConfirm,
+}: FinishSimulationModalProps) {
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section
+        aria-labelledby="finish-simulation-title"
+        aria-modal="true"
+        className="confirm-modal"
+        role="dialog"
+      >
+        <div className="confirm-modal-header">
+          <span className="label">Simulation</span>
+          <h2 id="finish-simulation-title">시뮬레이션을 종료할까요?</h2>
+        </div>
+
+        <p>
+          종료하면 더 이상 캔들을 진행하거나 주문할 수 없습니다. 열린 포지션이 있다면
+          종료되지 않으니 먼저 포지션을 정리해 주세요.
+        </p>
+
+        <div className="confirm-modal-actions">
+          <button
+            className="modal-secondary-button"
+            disabled={isPending}
+            onClick={onCancel}
+            type="button"
+          >
+            취소
+          </button>
+          <button
+            className="modal-primary-button"
+            disabled={isPending}
+            onClick={onConfirm}
+            type="button"
+          >
+            {isPending ? '종료 중' : '종료'}
+          </button>
+        </div>
+      </section>
+    </div>
   )
 }
 
@@ -450,6 +587,7 @@ interface TradingDockProps {
   closeAllErrorMessage: string | null
   isCloseAllDisabled: boolean
   isCloseAllPending: boolean
+  isSimulationClosed: boolean
   onCloseAll: () => void
   position: SimulationTradingPositionResponse | null
 }
@@ -458,6 +596,7 @@ function TradingDock({
   closeAllErrorMessage,
   isCloseAllDisabled,
   isCloseAllPending,
+  isSimulationClosed,
   onCloseAll,
   position,
 }: TradingDockProps) {
@@ -488,7 +627,9 @@ function TradingDock({
           <tbody>
             {position === null ? null : (
               <tr>
-                <td data-tone={position.side === 'LONG' ? 'positive' : 'negative'}>{position.side}</td>
+                <td data-tone={position.side === 'LONG' ? 'positive' : 'negative'}>
+                  {position.side}
+                </td>
                 <td>{formatUsd(position.margin)}</td>
                 <td>{formatNumber(position.quantity, 8)}</td>
                 <td>{formatPrice(position.entryPrice)}</td>
@@ -509,7 +650,7 @@ function TradingDock({
                     onClick={onCloseAll}
                     type="button"
                   >
-                    {isCloseAllPending ? 'Closing' : 'Close'}
+                    {isSimulationClosed ? 'Closed' : isCloseAllPending ? 'Closing' : 'Close'}
                   </button>
                 </td>
               </tr>
@@ -550,38 +691,6 @@ function mergeCandles(
   )
 }
 
-function getMarketStatus(
-  queryStatus: 'error' | 'pending' | 'success',
-  streamStatus: StreamStatus,
-  candleCount: number,
-): { label: string; tone: 'negative' | 'neutral' | 'positive' } {
-  if (queryStatus === 'pending') {
-    return { label: 'Loading', tone: 'neutral' }
-  }
-
-  if (queryStatus === 'error' || streamStatus === 'error') {
-    return { label: 'Error', tone: 'negative' }
-  }
-
-  if (streamStatus === 'connecting') {
-    return { label: 'Connecting', tone: 'neutral' }
-  }
-
-  if (streamStatus === 'retrying') {
-    return { label: 'Reconnecting', tone: 'neutral' }
-  }
-
-  if (streamStatus === 'closed') {
-    return { label: 'Paused', tone: 'neutral' }
-  }
-
-  if (candleCount === 0) {
-    return { label: 'Empty', tone: 'neutral' }
-  }
-
-  return { label: 'Live', tone: 'positive' }
-}
-
 function formatPrice(value: number | string | null): string {
   const numericValue = toNullableNumber(value)
   return numericValue === null ? '-' : priceFormatter.format(numericValue)
@@ -606,6 +715,23 @@ function formatNumber(value: number | string | null, maximumFractionDigits = 4):
 
 function formatPercent(value: number | null): string {
   return value === null ? '-' : `${percentFormatter.format(value)}%`
+}
+
+function formatDateTime(value: string | null): string {
+  if (value === null || value.length === 0) {
+    return '-'
+  }
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+
+  return date.toLocaleString('ko-KR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
 }
 
 function getToneFromNumber(value: number | string | null): 'negative' | 'neutral' | 'positive' {
