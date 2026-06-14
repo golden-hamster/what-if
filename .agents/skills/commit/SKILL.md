@@ -18,8 +18,9 @@ description: 구현 후 변경사항을 확인하고 Git commit을 만든다. Co
 7. 현재 commit에 포함할 파일만 explicit path로 staging한다.
 8. `git diff --cached --name-status`로 staged 범위가 단일 logical unit인지 다시 확인한다.
 9. 관련 검증 결과를 확인한다.
-10. 사용자가 요청한 경우에만 `git commit`을 실행한다.
-11. commit 후 `git status --short`와 `git log -1 --oneline`으로 결과를 확인한다.
+10. 한글 commit message를 만들 때는 Encoding Guard를 적용한다.
+11. 사용자가 요청한 경우에만 `git commit`을 실행한다.
+12. commit 후 `git status --short`와 `git log -1 --oneline`으로 결과를 확인한다.
 
 ## Commit 단위
 - 한 commit에는 하나의 논리적 변경만 담는다.
@@ -65,6 +66,26 @@ DB schema 변경은 별도 commit으로 먼저 분리한다. 기능 구현에 �
 - `git add .` 또는 상위 directory 전체 staging은 변경 범위가 단일 logical unit임을 확인한 경우에만 사용한다.
 - 같은 파일 안에 서로 다른 logical unit이 섞였으면 부분 staging을 고려한다.
 - staging 후 `git diff --cached --stat`과 `git diff --cached --name-status`를 확인한다.
+
+## Encoding Guard
+- 한글 commit title이나 body가 있으면 `git commit -m "한글..."`처럼 shell argument로 직접 넘기지 않는다.
+- 한글 commit message는 UTF-8 임시 파일에 작성하고 `git commit -F <message-file>`로 commit한다.
+- Windows PowerShell에서는 .NET `UTF8Encoding(false)`로 UTF-8 no BOM 임시 파일을 만든다.
+
+예:
+
+```powershell
+$messagePath = Join-Path $env:TEMP "codex-commit-message.txt"
+$message = @"
+feat(simulation): 턴 기반 진행 API 추가 (#46)
+
+POST /api/simulations/me/advance를 추가해 요청한 count만큼 캔들을 진행한다.
+"@
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($messagePath, $message, $utf8NoBom)
+git commit -F $messagePath
+Remove-Item -LiteralPath $messagePath
+```
 
 ## Commit Message
 - 기본 형식은 `<type>: <summary>`를 사용한다.
