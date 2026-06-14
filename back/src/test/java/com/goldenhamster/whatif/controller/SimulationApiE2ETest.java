@@ -87,6 +87,17 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void token이_없으면_simulation을_진행할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":1}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -241,6 +252,49 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void 지원하지_않는_진행_단위이면_400을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":2}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("지원하지 않는 진행 단위입니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void simulation을_요청한_count만큼_진행하고_새_candle과_거래_상태를_응답한다() throws Exception {
+        String username = uniqueUsername();
+        String token = signupAndExtractToken(username, "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "101.00000000");
+        createSimulation(username, asset, start);
+
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.timeframe").value("1m"))
+                .andExpect(jsonPath("$.data.candles.length()").value(1))
+                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candles[0].openPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.trading.account.availableBalance").isNumber())
+                .andExpect(jsonPath("$.data.trading.account.lockedBalance").isNumber())
+                .andExpect(jsonPath("$.data.trading.position").value(nullValue()))
+                .andExpect(jsonPath("$.data.trading.orders").isArray())
+                .andExpect(jsonPath("$.data.startTime").doesNotExist())
+                .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
     void token이_없으면_simulation_trading_상태를_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/simulations/me/trading")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -340,6 +394,16 @@ class SimulationApiE2ETest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
+    }
+
+    private void createSimulation(String username, Asset asset, LocalDateTime startTime) {
+        User user = userRepository.findByUsername(username).orElseThrow();
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                startTime,
+                price("100000.00000000")
+        ));
     }
 
     private void createMarketOrder(String token, String side, String margin, int leverage) throws Exception {

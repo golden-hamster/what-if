@@ -1,17 +1,21 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.SimulationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,28 +28,41 @@ public class SimulationController {
     private final SimulationService simulationService;
 
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<SimulationResponse>> getMySimulation(
+    public ResponseEntity<ApiResponse<SimulationResponse>> getSimulation(
             @AuthenticationPrincipal AuthUser authUser
     ) {
-        SimulationResponse response = simulationService.getMySimulation(authUser.id());
+        SimulationResponse response = simulationService.getSimulationByUserId(authUser.id());
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
     @GetMapping("/me/candles")
-    public ResponseEntity<ApiResponse<SimulationCandlesResponse>> getMySimulationCandles(
+    public ResponseEntity<ApiResponse<SimulationCandlesResponse>> getSimulationCandles(
             @AuthenticationPrincipal AuthUser authUser,
             @RequestParam(defaultValue = "1m") String timeframe,
             @RequestParam(defaultValue = "100") int limit
     ) {
-        SimulationCandlesResponse response = simulationService.getMySimulationCandles(authUser.id(), timeframe, limit);
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(
+                authUser.id(),
+                timeframe,
+                limit
+        );
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
     @GetMapping("/me/trading")
-    public ResponseEntity<ApiResponse<SimulationTradingResponse>> getMySimulationTrading(
+    public ResponseEntity<ApiResponse<SimulationTradingResponse>> getSimulationTrading(
             @AuthenticationPrincipal AuthUser authUser
     ) {
-        SimulationTradingResponse response = simulationService.getMySimulationTrading(authUser.id());
+        SimulationTradingResponse response = simulationService.getSimulationTradingByUserId(authUser.id());
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @PostMapping("/me/advance")
+    public ResponseEntity<ApiResponse<SimulationAdvanceResponse>> advanceSimulation(
+            @AuthenticationPrincipal AuthUser authUser,
+            @Valid @RequestBody SimulationAdvanceRequest request
+    ) {
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(authUser.id(), request.count());
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

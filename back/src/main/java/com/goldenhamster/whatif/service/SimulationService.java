@@ -1,5 +1,6 @@
 package com.goldenhamster.whatif.service;
 
+import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingPositionResponse;
@@ -32,6 +33,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -47,9 +49,11 @@ public class SimulationService {
     private static final String DEFAULT_ASSET_SYMBOL = "BTC";
     private static final String BASE_TIMEFRAME = "1m";
     private static final LocalDateTime MIN_RANDOM_START_TIME = LocalDateTime.of(2020, 1, 1, 0, 0);
+    private static final Set<Integer> ALLOWED_ADVANCE_COUNTS = Set.of(1, 5, 20, 50, 100);
     private static final int MIN_CANDLE_LIMIT = 1;
     private static final int MAX_CANDLE_LIMIT = 500;
     private static final int RECENT_ORDER_LIMIT = 20;
+    private static final long BASE_TIMEFRAME_MINUTES = 1L;
     private static final int MONEY_SCALE = 8;
     private static final int PROFIT_RATE_SCALE = 4;
     private static final BigDecimal PERCENT = BigDecimal.valueOf(100);
@@ -64,14 +68,14 @@ public class SimulationService {
     private final CandleQueryService candleQueryService;
 
     @Transactional
-    public SimulationResponse getMySimulation(Long userId) {
+    public SimulationResponse getSimulationByUserId(Long userId) {
         Simulation simulation = simulationRepository.findByUserId(userId)
                 .orElseThrow(SimulationNotFoundException::new);
 
         return SimulationResponse.from(simulation);
     }
 
-    public SimulationCandlesResponse getMySimulationCandles(Long userId, String timeframe, int limit) {
+    public SimulationCandlesResponse getSimulationCandlesByUserId(Long userId, String timeframe, int limit) {
         validateCandleRequest(timeframe, limit);
 
         Simulation simulation = simulationRepository.findByUserId(userId)
@@ -89,21 +93,37 @@ public class SimulationService {
         return SimulationCandlesResponse.of(timeframe, candles);
     }
 
-    public SimulationTradingResponse getMySimulationTrading(Long userId) {
-        Simulation simulation = simulationRepository.findByUserId(userId)
-                .orElseThrow(SimulationNotFoundException::new);
-        Account account = accountRepository.findByUserId(userId)
-                .orElseThrow(AccountNotFoundException::new);
-        SimulationTradingPositionResponse position = positionRepository
-                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
-                .map(openPosition -> toTradingPositionResponse(simulation, openPosition))
-                .orElse(null);
-        List<Order> orders = orderRepository.findRecentOrdersBySimulationId(
-                simulation.getId(),
-                PageRequest.of(0, RECENT_ORDER_LIMIT)
-        );
+    public SimulationTradingResponse getSimulationTradingByUserId(Long userId) {
+        Simulation simulation = findSimulationByUserId(userId);
+        return toTradingResponse(userId, simulation);
+    }
 
-        return SimulationTradingResponse.of(account, position, orders);
+    @Transactional
+    public SimulationAdvanceResponse advanceSimulationByUserId(Long userId, int count) {
+        validateAdvanceCount(count);
+
+        Simulation simulation = findSimulationByUserId(userId);
+        String assetSymbol = simulation.getAsset().getSymbol();
+        List<Candle> candles = candleQueryService.findNextCandlesFrom(
+                assetSymbol,
+                BASE_TIMEFRAME,
+                simulation.getCurrentTime(),
+                count
+        );
+        if (candles.isEmpty()) {
+            throw new CandleDataNotFoundException("진행할 캔들 데이터가 없습니다.");
+        }
+
+        int firstSequence = calculateNextSequence(simulation, assetSymbol);
+        processLiquidation(simulation, candles);
+        simulation.changeCurrentTime(calculateCandleAvailableTime(candles.get(candles.size() - 1)));
+
+        return SimulationAdvanceResponse.of(
+                BASE_TIMEFRAME,
+                firstSequence,
+                candles,
+                toTradingResponse(userId, simulation)
+        );
     }
 
     @Transactional
@@ -137,6 +157,62 @@ public class SimulationService {
         if (limit < MIN_CANDLE_LIMIT || limit > MAX_CANDLE_LIMIT) {
             throw new BadRequestException("limit은 1 이상 500 이하로 요청해야 합니다.");
         }
+    }
+
+    private void validateAdvanceCount(int count) {
+        if (!ALLOWED_ADVANCE_COUNTS.contains(count)) {
+            throw new BadRequestException("지원하지 않는 진행 단위입니다.");
+        }
+    }
+
+    private Simulation findSimulationByUserId(Long userId) {
+        return simulationRepository.findByUserId(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private void processLiquidation(Simulation simulation, List<Candle> candles) {
+        Position position = positionRepository
+                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElse(null);
+        if (position == null) {
+            return;
+        }
+
+        for (Candle candle : candles) {
+            if (position.shouldLiquidate(candle)) {
+                position.liquidate(calculateCandleAvailableTime(candle));
+                return;
+            }
+        }
+    }
+
+    private int calculateNextSequence(Simulation simulation, String assetSymbol) {
+        long exposedCount = candleQueryService.countCompletedCandlesBetween(
+                assetSymbol,
+                BASE_TIMEFRAME,
+                simulation.getStartTime(),
+                simulation.getCurrentTime()
+        );
+        return Math.toIntExact(exposedCount + 1);
+    }
+
+    private LocalDateTime calculateCandleAvailableTime(Candle candle) {
+        return candle.getOpenTime().plusMinutes(BASE_TIMEFRAME_MINUTES);
+    }
+
+    private SimulationTradingResponse toTradingResponse(Long userId, Simulation simulation) {
+        Account account = accountRepository.findByUserId(userId)
+                .orElseThrow(AccountNotFoundException::new);
+        SimulationTradingPositionResponse position = positionRepository
+                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .map(openPosition -> toTradingPositionResponse(simulation, openPosition))
+                .orElse(null);
+        List<Order> orders = orderRepository.findRecentOrdersBySimulationId(
+                simulation.getId(),
+                PageRequest.of(0, RECENT_ORDER_LIMIT)
+        );
+
+        return SimulationTradingResponse.of(account, position, orders);
     }
 
     private Simulation saveSimulation(User user, Asset asset, LocalDateTime startTime, BigDecimal initialAsset) {

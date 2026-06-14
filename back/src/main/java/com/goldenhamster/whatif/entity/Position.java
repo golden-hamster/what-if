@@ -187,6 +187,23 @@ public class Position {
         return new PositionCloseResult(closedQuantity, closedMargin, realizedPnl, profitRate, false);
     }
 
+    public boolean shouldLiquidate(Candle candle) {
+        if (side == PositionSide.LONG) {
+            return candle.getLowPrice().compareTo(liquidationPrice) <= 0;
+        }
+        return candle.getHighPrice().compareTo(liquidationPrice) >= 0;
+    }
+
+    public void liquidate(LocalDateTime liquidatedAt) {
+        BigDecimal liquidationPnl = margin.negate().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+
+        exitPrice = liquidationPrice;
+        realizedPnl = accumulatedRealizedPnl().add(liquidationPnl).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        profitRate = calculateProfitRate(liquidationPnl, margin);
+        status = PositionStatus.LIQUIDATED;
+        closedAt = liquidatedAt;
+    }
+
     private BigDecimal calculateRealizedPnl(BigDecimal closedQuantity, BigDecimal exitPrice) {
         if (side == PositionSide.LONG) {
             return exitPrice.subtract(entryPrice)
