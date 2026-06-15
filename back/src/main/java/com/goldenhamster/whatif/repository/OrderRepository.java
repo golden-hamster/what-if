@@ -24,6 +24,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("""
             select o
             from Order o
+            where o.simulation.id = :simulationId
+            order by o.id asc
+            """)
+    List<Order> findOrderHistoryBySimulationId(@Param("simulationId") Long simulationId);
+
+    @Query("""
+            select o
+            from Order o
             where o.id = :orderId
               and o.user.id = :userId
             """)

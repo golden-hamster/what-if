@@ -23,7 +23,7 @@ import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
 import com.goldenhamster.whatif.exception.InvalidOrderStateException;
 import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
-import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
+import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -531,8 +531,8 @@ class OrderServiceIntegrationTest {
         );
 
         assertThatThrownBy(() -> orderService.createMarketOrder(user.getId(), request))
-                .isInstanceOf(SimulationAlreadyClosedException.class)
-                .hasMessage("이미 종료된 시뮬레이션입니다.");
+                .isInstanceOf(SimulationNotFoundException.class)
+                .hasMessage("진행 중인 시뮬레이션이 없습니다.");
     }
 
     @Test
@@ -556,8 +556,8 @@ class OrderServiceIntegrationTest {
         );
 
         assertThatThrownBy(() -> orderService.createLimitOrder(user.getId(), request))
-                .isInstanceOf(SimulationAlreadyClosedException.class)
-                .hasMessage("이미 종료된 시뮬레이션입니다.");
+                .isInstanceOf(SimulationNotFoundException.class)
+                .hasMessage("진행 중인 시뮬레이션이 없습니다.");
     }
 
     @Test
@@ -590,8 +590,8 @@ class OrderServiceIntegrationTest {
         );
 
         assertThatThrownBy(() -> orderService.closeAllPosition(user.getId()))
-                .isInstanceOf(SimulationAlreadyClosedException.class)
-                .hasMessage("이미 종료된 시뮬레이션입니다.");
+                .isInstanceOf(SimulationNotFoundException.class)
+                .hasMessage("진행 중인 시뮬레이션이 없습니다.");
     }
 
     @Test

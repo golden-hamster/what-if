@@ -25,4 +25,12 @@ public interface PositionRepository extends JpaRepository<Position, Long> {
             order by p.closedAt asc, p.id asc
             """)
     List<Position> findCompletedPositionsBySimulationId(@Param("simulationId") Long simulationId);
+
+    @Query("""
+            select p
+            from Position p
+            where p.simulation.id = :simulationId
+            order by p.openedAt asc, p.id asc
+            """)
+    List<Position> findPositionHistoryBySimulationId(@Param("simulationId") Long simulationId);
 }

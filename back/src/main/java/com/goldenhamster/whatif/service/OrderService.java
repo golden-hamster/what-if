@@ -14,6 +14,7 @@ import com.goldenhamster.whatif.entity.PositionCloseResult;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
@@ -58,7 +59,7 @@ public class OrderService {
         validateMargin(request.margin());
         validateLeverage(request.leverage());
 
-        Simulation simulation = simulationRepository.findByUserId(userId)
+        Simulation simulation = simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
                 .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
         Account account = accountRepository.findByUserId(userId)
@@ -96,7 +97,7 @@ public class OrderService {
         validateLeverage(request.leverage());
         validateLimitPrice(request.limitPrice());
 
-        Simulation simulation = simulationRepository.findByUserId(userId)
+        Simulation simulation = simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
                 .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
         Account account = accountRepository.findByUserId(userId)
@@ -147,7 +148,7 @@ public class OrderService {
 
     @Transactional
     public MarketOrderResponse closeAllPosition(Long userId) {
-        Simulation simulation = simulationRepository.findByUserId(userId)
+        Simulation simulation = simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
                 .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
         Account account = accountRepository.findByUserId(userId)

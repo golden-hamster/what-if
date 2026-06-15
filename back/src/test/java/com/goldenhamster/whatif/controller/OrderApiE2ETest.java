@@ -348,9 +348,9 @@ class OrderApiE2ETest {
                                   "leverage": 10
                                 }
                                 """))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value(409))
-                .andExpect(jsonPath("$.message").value("이미 종료된 시뮬레이션입니다."))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션이 없습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 

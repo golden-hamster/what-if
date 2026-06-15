@@ -4,7 +4,10 @@ import com.goldenhamster.whatif.dto.ApiResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationHistoryCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationListResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationStatsResponse;
@@ -32,11 +35,19 @@ public class SimulationController {
     private final SimulationService simulationService;
     private final SimulationStatsService simulationStatsService;
 
-    @GetMapping("/me")
-    public ResponseEntity<ApiResponse<SimulationResponse>> getSimulation(
+    @GetMapping("/me/active")
+    public ResponseEntity<ApiResponse<SimulationResponse>> getActiveSimulation(
             @AuthenticationPrincipal AuthUser authUser
     ) {
-        SimulationResponse response = simulationService.getSimulationByUserId(authUser.id());
+        SimulationResponse response = simulationService.getActiveSimulationByUserId(authUser.id());
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<SimulationListResponse>> getSimulations(
+            @AuthenticationPrincipal AuthUser authUser
+    ) {
+        SimulationListResponse response = simulationService.findSimulationsByUserId(authUser.id());
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
@@ -68,6 +79,29 @@ public class SimulationController {
             @PathVariable Long simulationId
     ) {
         SimulationStatsResponse response = simulationStatsService.getStats(authUser.id(), simulationId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/{simulationId}/candles")
+    public ResponseEntity<ApiResponse<SimulationHistoryCandlesResponse>> getSimulationHistoryCandles(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId,
+            @RequestParam(defaultValue = "1m") String timeframe
+    ) {
+        SimulationHistoryCandlesResponse response = simulationService.getSimulationCandlesById(
+                authUser.id(),
+                simulationId,
+                timeframe
+        );
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/{simulationId}")
+    public ResponseEntity<ApiResponse<SimulationDetailResponse>> getSimulation(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
+    ) {
+        SimulationDetailResponse response = simulationService.getSimulationById(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
