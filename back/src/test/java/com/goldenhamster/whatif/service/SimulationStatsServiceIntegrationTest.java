@@ -127,7 +127,6 @@ class SimulationStatsServiceIntegrationTest {
         assertThat(stats.getMaxProfitAmount()).isEqualByComparingTo("100.00000000");
         assertThat(stats.getMaxLossRate()).isEqualByComparingTo("-100.0000");
         assertThat(stats.getMaxLossAmount()).isEqualByComparingTo("-1000.00000000");
-        assertThat(stats.getMaxDrawdown()).isEqualByComparingTo("25.0000");
         assertThat(stats.getAvgHoldingSeconds()).isEqualTo(340L);
     }
 

@@ -18,6 +18,7 @@ import java.math.RoundingMode;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +43,13 @@ public class SimulationStatsService {
     @Transactional
     public SimulationStats createStats(Simulation simulation) {
         List<Position> positions = positionRepository.findCompletedPositionsBySimulationId(simulation.getId());
-        List<BigDecimal> closePrices = candleRepository.findClosePricesBetween(
+        Optional<BigDecimal> firstClosePrice = candleRepository.findFirstClosePriceBetween(
+                simulation.getAsset().getSymbol(),
+                BASE_TIMEFRAME,
+                simulation.getStartTime(),
+                simulation.getEndTime()
+        );
+        Optional<BigDecimal> lastClosePrice = candleRepository.findLastClosePriceBetween(
                 simulation.getAsset().getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getStartTime(),
@@ -59,13 +66,12 @@ public class SimulationStatsService {
                 countLiquidatedPositions(positions),
                 calculateMaxLeverage(positions),
                 calculateAvgLeverage(positions),
-                calculateMarketReturn(closePrices),
+                calculateMarketReturn(firstClosePrice, lastClosePrice),
                 calculateAvgProfitRate(positions),
                 calculateMaxProfitRate(positions),
                 calculateMaxProfitAmount(positions),
                 calculateMaxLossRate(positions),
                 calculateMaxLossAmount(positions),
-                calculateMaxDrawdown(closePrices),
                 calculateAvgHoldingSeconds(positions)
         );
 
@@ -132,13 +138,19 @@ public class SimulationStatsService {
         return sum.divide(BigDecimal.valueOf(positions.size()), RATE_SCALE, RoundingMode.HALF_UP);
     }
 
-    private BigDecimal calculateMarketReturn(List<BigDecimal> closePrices) {
-        if (closePrices.size() < 2) {
+    private BigDecimal calculateMarketReturn(
+            Optional<BigDecimal> firstClosePrice,
+            Optional<BigDecimal> lastClosePrice
+    ) {
+        if (firstClosePrice.isEmpty() || lastClosePrice.isEmpty()) {
             return RATE_ZERO;
         }
 
-        BigDecimal firstClose = closePrices.get(0);
-        BigDecimal lastClose = closePrices.get(closePrices.size() - 1);
+        BigDecimal firstClose = firstClosePrice.get();
+        BigDecimal lastClose = lastClosePrice.get();
+        if (firstClose.compareTo(lastClose) == 0) {
+            return RATE_ZERO;
+        }
         if (firstClose.compareTo(BigDecimal.ZERO) == 0) {
             return RATE_ZERO;
         }
@@ -199,34 +211,6 @@ public class SimulationStatsService {
                 .min(BigDecimal::compareTo)
                 .map(this::toMoneyScale)
                 .orElse(null);
-    }
-
-    private BigDecimal calculateMaxDrawdown(List<BigDecimal> closePrices) {
-        if (closePrices.size() < 2) {
-            return RATE_ZERO;
-        }
-
-        BigDecimal peak = closePrices.get(0);
-        BigDecimal maxDrawdown = RATE_ZERO;
-        for (BigDecimal closePrice : closePrices) {
-            if (closePrice.compareTo(peak) > 0) {
-                peak = closePrice;
-                continue;
-            }
-            if (peak.compareTo(BigDecimal.ZERO) == 0) {
-                continue;
-            }
-
-            BigDecimal drawdown = peak.subtract(closePrice)
-                    .divide(peak, CALCULATION_SCALE, RoundingMode.HALF_UP)
-                    .multiply(PERCENT)
-                    .setScale(RATE_SCALE, RoundingMode.HALF_UP);
-            if (drawdown.compareTo(maxDrawdown) > 0) {
-                maxDrawdown = drawdown;
-            }
-        }
-
-        return maxDrawdown;
     }
 
     private Long calculateAvgHoldingSeconds(List<Position> positions) {

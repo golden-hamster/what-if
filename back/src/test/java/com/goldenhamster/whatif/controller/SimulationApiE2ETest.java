@@ -372,7 +372,6 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.maxProfitAmount").value(nullValue()))
                 .andExpect(jsonPath("$.data.maxLossRate").value(nullValue()))
                 .andExpect(jsonPath("$.data.maxLossAmount").value(nullValue()))
-                .andExpect(jsonPath("$.data.maxDrawdown").value(0.0000))
                 .andExpect(jsonPath("$.data.avgHoldingSeconds").value(nullValue()));
     }
 

@@ -70,9 +70,6 @@ public class SimulationStats extends BaseEntity {
     @Column(precision = 19, scale = 8)
     private BigDecimal maxLossAmount;
 
-    @Column(precision = 10, scale = 4)
-    private BigDecimal maxDrawdown;
-
     private Long avgHoldingSeconds;
 
     private SimulationStats(
@@ -91,7 +88,6 @@ public class SimulationStats extends BaseEntity {
             BigDecimal maxProfitAmount,
             BigDecimal maxLossRate,
             BigDecimal maxLossAmount,
-            BigDecimal maxDrawdown,
             Long avgHoldingSeconds
     ) {
         this.simulation = simulation;
@@ -109,7 +105,6 @@ public class SimulationStats extends BaseEntity {
         this.maxProfitAmount = maxProfitAmount;
         this.maxLossRate = maxLossRate;
         this.maxLossAmount = maxLossAmount;
-        this.maxDrawdown = maxDrawdown;
         this.avgHoldingSeconds = avgHoldingSeconds;
     }
 
@@ -129,7 +124,6 @@ public class SimulationStats extends BaseEntity {
             BigDecimal maxProfitAmount,
             BigDecimal maxLossRate,
             BigDecimal maxLossAmount,
-            BigDecimal maxDrawdown,
             Long avgHoldingSeconds
     ) {
         return new SimulationStats(
@@ -148,7 +142,6 @@ public class SimulationStats extends BaseEntity {
                 maxProfitAmount,
                 maxLossRate,
                 maxLossAmount,
-                maxDrawdown,
                 avgHoldingSeconds
         );
     }

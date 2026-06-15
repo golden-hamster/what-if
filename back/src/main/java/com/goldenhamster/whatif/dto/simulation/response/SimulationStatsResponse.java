@@ -19,7 +19,6 @@ public record SimulationStatsResponse(
         BigDecimal maxProfitAmount,
         BigDecimal maxLossRate,
         BigDecimal maxLossAmount,
-        BigDecimal maxDrawdown,
         Long avgHoldingSeconds
 ) {
 
@@ -40,7 +39,6 @@ public record SimulationStatsResponse(
                 stats.getMaxProfitAmount(),
                 stats.getMaxLossRate(),
                 stats.getMaxLossAmount(),
-                stats.getMaxDrawdown(),
                 stats.getAvgHoldingSeconds()
         );
     }

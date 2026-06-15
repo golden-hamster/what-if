@@ -139,8 +139,26 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
               and c.openTime >= :startTime
               and c.closeTime < :endTime
             order by c.openTime asc
+            limit 1
             """)
-    List<BigDecimal> findClosePricesBetween(
+    Optional<BigDecimal> findFirstClosePriceBetween(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime
+    );
+
+    @Query("""
+            select c.closePrice
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.openTime >= :startTime
+              and c.closeTime < :endTime
+            order by c.openTime desc
+            limit 1
+            """)
+    Optional<BigDecimal> findLastClosePriceBetween(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("startTime") LocalDateTime startTime,
