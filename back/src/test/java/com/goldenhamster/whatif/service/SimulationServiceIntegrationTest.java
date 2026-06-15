@@ -7,7 +7,10 @@ import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationHistoryCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationListResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
@@ -23,7 +26,7 @@ import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
-import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
+import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.SimulationOpenPositionExistsException;
@@ -114,7 +117,7 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
-    void 내_simulation을_조회한다() {
+    void 내_active_simulation을_조회한다() {
         User user = createUserWithAccount("user4");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
@@ -122,7 +125,7 @@ class SimulationServiceIntegrationTest {
 
         SimulationResponse created = simulationService.createSimulation(user.getId());
 
-        SimulationResponse response = simulationService.getSimulationByUserId(user.getId());
+        SimulationResponse response = simulationService.getActiveSimulationByUserId(user.getId());
 
         assertThat(response.simulationId()).isEqualTo(created.simulationId());
         assertThat(response.assetSymbol()).isEqualTo("BTC");
@@ -131,10 +134,10 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
-    void 내_simulation이_없으면_조회에_실패한다() {
+    void 내_active_simulation이_없으면_조회에_실패한다() {
         User user = createUserWithAccount("user5");
 
-        assertThatThrownBy(() -> simulationService.getSimulationByUserId(user.getId()))
+        assertThatThrownBy(() -> simulationService.getActiveSimulationByUserId(user.getId()))
                 .isInstanceOf(SimulationNotFoundException.class)
                 .hasMessage("진행 중인 시뮬레이션이 없습니다.");
     }
@@ -151,6 +154,146 @@ class SimulationServiceIntegrationTest {
         assertThatThrownBy(() -> simulationService.createSimulation(user.getId()))
                 .isInstanceOf(SimulationAlreadyExistsException.class)
                 .hasMessage("이미 생성된 시뮬레이션이 있습니다.");
+    }
+
+    @Test
+    void 종료된_simulation이_있어도_새_active_simulation을_생성할_수_있다() {
+        User user = createUserWithAccount("user-closed-new-active");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+        saveCandle(asset, start.plusMinutes(1));
+
+        SimulationResponse closedTarget = simulationService.createSimulation(user.getId());
+        simulationService.finishSimulationByUserId(user.getId());
+
+        SimulationResponse active = simulationService.createSimulation(user.getId());
+
+        assertThat(active.simulationId()).isNotEqualTo(closedTarget.simulationId());
+        assertThat(simulationRepository.findSimulationsByUserId(user.getId())).hasSize(2);
+        assertThat(simulationRepository.existsByUserIdAndStatus(user.getId(), SimulationStatus.ACTIVE)).isTrue();
+    }
+
+    @Test
+    void 내_simulation_기록_목록은_active와_closed_이력을_함께_응답한다() {
+        User user = createUserWithAccount("user-simulation-list");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+        saveCandle(asset, start.plusMinutes(1));
+
+        SimulationResponse closedTarget = simulationService.createSimulation(user.getId());
+        simulationService.finishSimulationByUserId(user.getId());
+        SimulationResponse active = simulationService.createSimulation(user.getId());
+
+        SimulationListResponse response = simulationService.findSimulationsByUserId(user.getId());
+
+        assertThat(response.simulations()).hasSize(2);
+        assertThat(response.simulations().get(0).simulationId()).isEqualTo(active.simulationId());
+        assertThat(response.simulations().get(0).status()).isEqualTo(SimulationStatus.ACTIVE);
+        assertThat(response.simulations().get(0).stats()).isNull();
+        assertThat(response.simulations().get(1).simulationId()).isEqualTo(closedTarget.simulationId());
+        assertThat(response.simulations().get(1).status()).isEqualTo(SimulationStatus.CLOSED);
+        assertThat(response.simulations().get(1).stats()).isNotNull();
+        assertThat(response.simulations().get(1).stats().tradeCount()).isZero();
+    }
+
+    @Test
+    void 종료된_simulation_상세는_결과와_통계와_주문_포지션_기록을_응답한다() {
+        User user = createUserWithAccount("user-simulation-detail");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "110.00000000");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(1),
+                price("100000.00000000")
+        ));
+        orderService.createMarketOrder(
+                user.getId(),
+                new MarketOrderCreateRequest("BUY", price("1000.00000000"), 10)
+        );
+        orderService.closeAllPosition(user.getId());
+        SimulationFinishResponse finished = simulationService.finishSimulationByUserId(user.getId());
+
+        SimulationDetailResponse response = simulationService.getSimulationById(user.getId(), finished.simulationId());
+
+        assertThat(response.simulation().simulationId()).isEqualTo(finished.simulationId());
+        assertThat(response.simulation().status()).isEqualTo(SimulationStatus.CLOSED);
+        assertThat(response.simulation().startTime()).isNotNull();
+        assertThat(response.simulation().endTime()).isNotNull();
+        assertThat(response.stats()).isNotNull();
+        assertThat(response.orders()).hasSize(2);
+        assertThat(response.positions()).hasSize(1);
+        assertThat(response.positions().get(0).status()).isEqualTo(PositionStatus.CLOSED);
+    }
+
+    @Test
+    void 다른_사용자의_simulation_상세는_조회할_수_없다() {
+        User owner = createUserWithAccount("user-simulation-owner");
+        User other = createUserWithAccount("user-simulation-other");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                owner,
+                asset,
+                start,
+                price("100000.00000000")
+        ));
+
+        assertThatThrownBy(() -> simulationService.getSimulationById(other.getId(), simulation.getId()))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("시뮬레이션에 접근할 권한이 없습니다.");
+    }
+
+    @Test
+    void 종료된_simulation의_캔들_기록은_실제_시간을_포함해_조회한다() {
+        User user = createUserWithAccount("user-history-candles");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100");
+        saveCandle(asset, start.plusMinutes(1), "101");
+        saveCandle(asset, start.plusMinutes(2), "102");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                price("100000.00000000")
+        ));
+        simulation.changeCurrentTime(start.plusMinutes(3));
+        simulationService.finishSimulationByUserId(user.getId());
+
+        SimulationHistoryCandlesResponse response = simulationService.getSimulationCandlesById(
+                user.getId(),
+                simulation.getId(),
+                "1m"
+        );
+
+        assertThat(response.timeframe()).isEqualTo("1m");
+        assertThat(response.candles()).hasSize(3);
+        assertThat(response.candles().get(0).openTime()).isEqualTo(start);
+        assertThat(response.candles().get(0).closeTime()).isEqualTo(start.plusSeconds(59));
+    }
+
+    @Test
+    void active_simulation의_전체_캔들_기록은_조회할_수_없다() {
+        User user = createUserWithAccount("user-active-history-blocked");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start);
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                price("100000.00000000")
+        ));
+
+        assertThatThrownBy(() -> simulationService.getSimulationCandlesById(user.getId(), simulation.getId(), "1m"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("종료된 시뮬레이션만 차트 기록을 조회할 수 있습니다.");
     }
 
     @Test
@@ -412,8 +555,8 @@ class SimulationServiceIntegrationTest {
         simulationService.finishSimulationByUserId(user.getId());
 
         assertThatThrownBy(() -> simulationService.finishSimulationByUserId(user.getId()))
-                .isInstanceOf(SimulationAlreadyClosedException.class)
-                .hasMessage("이미 종료된 시뮬레이션입니다.");
+                .isInstanceOf(SimulationNotFoundException.class)
+                .hasMessage("진행 중인 시뮬레이션이 없습니다.");
     }
 
     @Test
@@ -431,8 +574,8 @@ class SimulationServiceIntegrationTest {
         simulationService.finishSimulationByUserId(user.getId());
 
         assertThatThrownBy(() -> simulationService.advanceSimulationByUserId(user.getId(), 1))
-                .isInstanceOf(SimulationAlreadyClosedException.class)
-                .hasMessage("이미 종료된 시뮬레이션입니다.");
+                .isInstanceOf(SimulationNotFoundException.class)
+                .hasMessage("진행 중인 시뮬레이션이 없습니다.");
     }
 
     @Test

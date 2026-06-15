@@ -1,10 +1,11 @@
 package com.goldenhamster.whatif.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -13,7 +14,6 @@ import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -31,7 +31,7 @@ class SimulationRepositoryTest {
     private SimulationRepository simulationRepository;
 
     @Test
-    void 사용자_id로_simulation을_조회한다() {
+    void 사용자_id와_status로_active_simulation을_조회한다() {
         User user = userRepository.save(User.create("user1", "password", "이삭"));
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         Simulation simulation = simulationRepository.save(Simulation.create(
@@ -41,30 +41,35 @@ class SimulationRepositoryTest {
                 new BigDecimal("100000.00000000")
         ));
 
-        assertThat(simulationRepository.findByUserId(user.getId()))
+        assertThat(simulationRepository.findByUserIdAndStatus(user.getId(), SimulationStatus.ACTIVE))
                 .get()
                 .extracting(Simulation::getId)
                 .isEqualTo(simulation.getId());
-        assertThat(simulationRepository.existsByUserId(user.getId())).isTrue();
+        assertThat(simulationRepository.existsByUserIdAndStatus(user.getId(), SimulationStatus.ACTIVE)).isTrue();
     }
 
     @Test
-    void 한_사용자는_simulation을_하나만_가질_수_있다() {
+    void 같은_사용자의_closed_이력과_active_simulation을_함께_저장할_수_있다() {
         User user = userRepository.save(User.create("user2", "password", "이삭"));
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
-        simulationRepository.saveAndFlush(Simulation.create(
+        Simulation closed = simulationRepository.saveAndFlush(Simulation.create(
                 user,
                 asset,
                 LocalDateTime.of(2021, 1, 1, 0, 0),
                 new BigDecimal("100000.00000000")
         ));
+        closed.finish(
+                new BigDecimal("100000.00000000"),
+                new BigDecimal("0.0000"),
+                LocalDateTime.of(2026, 1, 1, 0, 0)
+        );
 
-        assertThatThrownBy(() -> simulationRepository.saveAndFlush(Simulation.create(
+        assertThatCode(() -> simulationRepository.saveAndFlush(Simulation.create(
                 user,
                 asset,
                 LocalDateTime.of(2021, 1, 1, 0, 1),
                 new BigDecimal("100000.00000000")
-        )))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        ))).doesNotThrowAnyException();
+        assertThat(simulationRepository.findSimulationsByUserId(user.getId())).hasSize(2);
     }
 }

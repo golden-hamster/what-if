@@ -12,6 +12,7 @@ import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
@@ -143,13 +144,27 @@ class SimulationApiE2ETest {
     void simulation이_없으면_내_simulation_조회는_404를_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
 
-        mockMvc.perform(get("/api/simulations/me")
+        mockMvc.perform(get("/api/simulations/me/active")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션이 없습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void simulation이_없으면_내_simulation_목록은_빈_배열을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+
+        mockMvc.perform(get("/api/simulations/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulations").isArray())
+                .andExpect(jsonPath("$.data.simulations.length()").value(0));
     }
 
     @Test
@@ -177,7 +192,7 @@ class SimulationApiE2ETest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(get("/api/simulations/me")
+        mockMvc.perform(get("/api/simulations/me/active")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -190,6 +205,38 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.initialAsset").isNumber())
                 .andExpect(jsonPath("$.data.startTime").doesNotExist())
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist());
+    }
+
+    @Test
+    void 내_simulation_목록은_active와_closed_이력을_함께_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
+
+        Long closedSimulationId = createSimulationAndExtractId(token);
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        Long activeSimulationId = createSimulationAndExtractId(token);
+
+        mockMvc.perform(get("/api/simulations/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulations.length()").value(2))
+                .andExpect(jsonPath("$.data.simulations[0].simulationId").value(activeSimulationId))
+                .andExpect(jsonPath("$.data.simulations[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.simulations[0].startTime").doesNotExist())
+                .andExpect(jsonPath("$.data.simulations[0].stats").value(nullValue()))
+                .andExpect(jsonPath("$.data.simulations[1].simulationId").value(closedSimulationId))
+                .andExpect(jsonPath("$.data.simulations[1].status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.simulations[1].startTime").isString())
+                .andExpect(jsonPath("$.data.simulations[1].endTime").isString())
+                .andExpect(jsonPath("$.data.simulations[1].stats.tradeCount").value(0));
     }
 
     @Test
@@ -376,6 +423,84 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void 종료된_simulation_상세는_결과와_통계와_거래_기록을_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1), "110.00000000");
+        Long simulationId = createSimulationAndExtractId(token);
+        createMarketOrder(token, "BUY", "1000.00000000", 10);
+        createMarketOrder(token, "SELL", "1000.00000000", 10);
+
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/simulations/{simulationId}", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulation.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.simulation.status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.simulation.startTime").isString())
+                .andExpect(jsonPath("$.data.simulation.endTime").isString())
+                .andExpect(jsonPath("$.data.stats.tradeCount").value(1))
+                .andExpect(jsonPath("$.data.orders.length()").value(2))
+                .andExpect(jsonPath("$.data.positions.length()").value(1))
+                .andExpect(jsonPath("$.data.positions[0].status").value("CLOSED"));
+    }
+
+    @Test
+    void 종료된_simulation_캔들_기록은_실제_시간을_포함해_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1), "110.00000000");
+        Long simulationId = createSimulationAndExtractId(token);
+
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":1}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.timeframe").value("1m"))
+                .andExpect(jsonPath("$.data.candles.length()").value(1))
+                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candles[0].openTime").value("2021-01-01T00:01:00"))
+                .andExpect(jsonPath("$.data.candles[0].closeTime").value("2021-01-01T00:01:59"))
+                .andExpect(jsonPath("$.data.candles[0].closePrice").value(110.00000000));
+    }
+
+    @Test
+    void active_simulation_캔들_기록은_조회할_수_없다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        Long simulationId = createSimulationAndExtractId(token);
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 다른_사용자의_simulation_stats는_조회할_수_없다() throws Exception {
         String ownerToken = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "다른사용자");
@@ -553,7 +678,8 @@ class SimulationApiE2ETest {
 
     private void changeSimulationCurrentTime(String username, LocalDateTime currentTime) {
         User user = userRepository.findByUsername(username).orElseThrow();
-        Simulation simulation = simulationRepository.findByUserId(user.getId()).orElseThrow();
+        Simulation simulation = simulationRepository.findByUserIdAndStatus(user.getId(), SimulationStatus.ACTIVE)
+                .orElseThrow();
         simulation.changeCurrentTime(currentTime);
         simulationRepository.saveAndFlush(simulation);
     }

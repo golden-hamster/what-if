@@ -2,7 +2,10 @@ package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationHistoryCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationListResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingPositionResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
@@ -14,11 +17,14 @@ import com.goldenhamster.whatif.entity.Position;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.SimulationStats;
+import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyClosedException;
 import com.goldenhamster.whatif.exception.SimulationAlreadyExistsException;
 import com.goldenhamster.whatif.exception.SimulationNotFoundException;
@@ -31,14 +37,19 @@ import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
+import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -69,23 +80,41 @@ public class SimulationService {
     private final OrderRepository orderRepository;
     private final PositionRepository positionRepository;
     private final SimulationRepository simulationRepository;
+    private final SimulationStatsRepository simulationStatsRepository;
     private final CandleQueryService candleQueryService;
     private final OrderService orderService;
     private final SimulationStatsService simulationStatsService;
 
-    @Transactional
-    public SimulationResponse getSimulationByUserId(Long userId) {
-        Simulation simulation = simulationRepository.findByUserId(userId)
-                .orElseThrow(SimulationNotFoundException::new);
+    public SimulationResponse getActiveSimulationByUserId(Long userId) {
+        Simulation simulation = findActiveSimulationByUserId(userId);
 
         return SimulationResponse.from(simulation);
+    }
+
+    public SimulationListResponse findSimulationsByUserId(Long userId) {
+        List<Simulation> simulations = simulationRepository.findSimulationsByUserId(userId);
+        return SimulationListResponse.of(simulations, findStatsBySimulationIds(simulations));
+    }
+
+    public SimulationDetailResponse getSimulationById(Long userId, Long simulationId) {
+        Simulation simulation = findSimulationById(simulationId);
+        validateOwner(userId, simulation);
+
+        if (simulation.isActive()) {
+            return SimulationDetailResponse.of(simulation, null, List.of(), List.of());
+        }
+
+        SimulationStats stats = simulationStatsRepository.findBySimulationId(simulationId)
+                .orElse(null);
+        List<Order> orders = orderRepository.findOrderHistoryBySimulationId(simulationId);
+        List<Position> positions = positionRepository.findPositionHistoryBySimulationId(simulationId);
+        return SimulationDetailResponse.of(simulation, stats, orders, positions);
     }
 
     public SimulationCandlesResponse getSimulationCandlesByUserId(Long userId, String timeframe, int limit) {
         validateCandleRequest(timeframe, limit);
 
-        Simulation simulation = simulationRepository.findByUserId(userId)
-                .orElseThrow(SimulationNotFoundException::new);
+        Simulation simulation = findActiveSimulationByUserId(userId);
         List<Candle> candles = candleQueryService.findRecentCompletedCandlesBefore(
                 simulation.getAsset().getSymbol(),
                 timeframe,
@@ -99,8 +128,32 @@ public class SimulationService {
         return SimulationCandlesResponse.of(timeframe, candles);
     }
 
+    public SimulationHistoryCandlesResponse getSimulationCandlesById(
+            Long userId,
+            Long simulationId,
+            String timeframe
+    ) {
+        validateHistoryCandleRequest(timeframe);
+
+        Simulation simulation = findSimulationById(simulationId);
+        validateOwner(userId, simulation);
+        validateClosedSimulationForHistory(simulation);
+
+        List<Candle> candles = candleRepository.findCompletedCandlesBetween(
+                simulation.getAsset().getSymbol(),
+                timeframe,
+                simulation.getStartTime(),
+                simulation.getEndTime()
+        );
+        if (candles.isEmpty()) {
+            throw new CandleDataNotFoundException("시뮬레이션 캔들 데이터가 없습니다.");
+        }
+
+        return SimulationHistoryCandlesResponse.of(timeframe, candles);
+    }
+
     public SimulationTradingResponse getSimulationTradingByUserId(Long userId) {
-        Simulation simulation = findSimulationByUserId(userId);
+        Simulation simulation = findActiveSimulationByUserId(userId);
         return toTradingResponse(userId, simulation);
     }
 
@@ -108,7 +161,7 @@ public class SimulationService {
     public SimulationAdvanceResponse advanceSimulationByUserId(Long userId, int count) {
         validateAdvanceCount(count);
 
-        Simulation simulation = findSimulationByUserId(userId);
+        Simulation simulation = findActiveSimulationByUserId(userId);
         validateActiveSimulation(simulation);
         String assetSymbol = simulation.getAsset().getSymbol();
         List<Candle> candles = candleQueryService.findNextCandlesFrom(
@@ -135,7 +188,7 @@ public class SimulationService {
 
     @Transactional
     public SimulationFinishResponse finishSimulationByUserId(Long userId) {
-        Simulation simulation = findSimulationByUserId(userId);
+        Simulation simulation = findActiveSimulationByUserId(userId);
         validateActiveSimulation(simulation);
         validateNoOpenPosition(simulation);
         validateNoPendingLimitOrder(simulation);
@@ -154,7 +207,7 @@ public class SimulationService {
     public SimulationResponse createSimulation(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(UserNotFoundException::new);
-        validateSimulationNotExists(userId);
+        validateActiveSimulationNotExists(userId);
 
         Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(AccountNotFoundException::new);
@@ -168,8 +221,8 @@ public class SimulationService {
         return SimulationResponse.from(simulation);
     }
 
-    private void validateSimulationNotExists(Long userId) {
-        if (simulationRepository.existsByUserId(userId)) {
+    private void validateActiveSimulationNotExists(Long userId) {
+        if (simulationRepository.existsByUserIdAndStatus(userId, SimulationStatus.ACTIVE)) {
             throw new SimulationAlreadyExistsException();
         }
     }
@@ -183,20 +236,55 @@ public class SimulationService {
         }
     }
 
+    private void validateHistoryCandleRequest(String timeframe) {
+        if (!BASE_TIMEFRAME.equals(timeframe)) {
+            throw new BadRequestException("지원하지 않는 timeframe입니다.");
+        }
+    }
+
     private void validateAdvanceCount(int count) {
         if (!ALLOWED_ADVANCE_COUNTS.contains(count)) {
             throw new BadRequestException("지원하지 않는 진행 단위입니다.");
         }
     }
 
-    private Simulation findSimulationByUserId(Long userId) {
-        return simulationRepository.findByUserId(userId)
+    private Simulation findActiveSimulationByUserId(Long userId) {
+        return simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
                 .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private Simulation findSimulationById(Long simulationId) {
+        return simulationRepository.findById(simulationId)
+                .orElseThrow(() -> new SimulationNotFoundException("시뮬레이션을 찾을 수 없습니다."));
+    }
+
+    private Map<Long, SimulationStats> findStatsBySimulationIds(List<Simulation> simulations) {
+        List<Long> simulationIds = simulations.stream()
+                .map(Simulation::getId)
+                .toList();
+        if (simulationIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return simulationStatsRepository.findAllBySimulationIds(simulationIds).stream()
+                .collect(Collectors.toMap(stats -> stats.getSimulation().getId(), Function.identity()));
+    }
+
+    private void validateOwner(Long userId, Simulation simulation) {
+        if (!Objects.equals(simulation.getUser().getId(), userId)) {
+            throw new ForbiddenException("시뮬레이션에 접근할 권한이 없습니다.");
+        }
     }
 
     private void validateActiveSimulation(Simulation simulation) {
         if (!simulation.isActive()) {
             throw new SimulationAlreadyClosedException();
+        }
+    }
+
+    private void validateClosedSimulationForHistory(Simulation simulation) {
+        if (simulation.isActive()) {
+            throw new BadRequestException("종료된 시뮬레이션만 차트 기록을 조회할 수 있습니다.");
         }
     }
 
