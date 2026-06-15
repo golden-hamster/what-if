@@ -88,6 +88,33 @@ class CandleQueryServiceIntegrationTest {
     }
 
     @Test
+    void current_time_이하_최근_candle은_요청한_timeframe만_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "5m", start, start.plusMinutes(5).minusSeconds(1),
+                price("200"), price("201"), price("199"), price("200.5"), price("10"), price("2000")));
+        candleRepository.save(Candle.create(asset, "5m", start.plusMinutes(5), start.plusMinutes(10).minusSeconds(1),
+                price("205"), price("206"), price("204"), price("205.5"), price("10"), price("2050")));
+        candleRepository.save(Candle.create(asset, "5m", start.plusMinutes(10), start.plusMinutes(15).minusSeconds(1),
+                price("210"), price("211"), price("209"), price("210.5"), price("10"), price("2100")));
+
+        List<Candle> candles = candleQueryService.findRecentCompletedCandlesBefore(
+                "BTC",
+                "5m",
+                start.plusMinutes(15),
+                3
+        );
+
+        assertThat(candles).hasSize(3);
+        assertThat(candles).extracting(Candle::getTimeframe)
+                .containsOnly("5m");
+        assertThat(candles).extracting(Candle::getOpenTime)
+                .containsExactly(start, start.plusMinutes(5), start.plusMinutes(10));
+    }
+
+    @Test
     void current_time_이후의_candle을_오름차순으로_조회한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
