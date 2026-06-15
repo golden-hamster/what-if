@@ -2,6 +2,7 @@ package com.goldenhamster.whatif.repository;
 
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -128,6 +129,22 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             @Param("timeframe") String timeframe,
             @Param("startTime") LocalDateTime startTime,
             @Param("currentTime") LocalDateTime currentTime
+    );
+
+    @Query("""
+            select c.closePrice
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
+              and c.openTime >= :startTime
+              and c.closeTime < :endTime
+            order by c.openTime asc
+            """)
+    List<BigDecimal> findClosePricesBetween(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime
     );
 
     @Query("""

@@ -61,11 +61,95 @@ public class SimulationStats extends BaseEntity {
     @Column(precision = 10, scale = 4)
     private BigDecimal maxProfitRate;
 
+    @Column(precision = 19, scale = 8)
+    private BigDecimal maxProfitAmount;
+
     @Column(precision = 10, scale = 4)
     private BigDecimal maxLossRate;
+
+    @Column(precision = 19, scale = 8)
+    private BigDecimal maxLossAmount;
 
     @Column(precision = 10, scale = 4)
     private BigDecimal maxDrawdown;
 
     private Long avgHoldingSeconds;
+
+    private SimulationStats(
+            Simulation simulation,
+            int tradeCount,
+            int winCount,
+            int loseCount,
+            int longCount,
+            int shortCount,
+            int liquidationCount,
+            int maxLeverage,
+            BigDecimal avgLeverage,
+            BigDecimal marketReturn,
+            BigDecimal avgProfitRate,
+            BigDecimal maxProfitRate,
+            BigDecimal maxProfitAmount,
+            BigDecimal maxLossRate,
+            BigDecimal maxLossAmount,
+            BigDecimal maxDrawdown,
+            Long avgHoldingSeconds
+    ) {
+        this.simulation = simulation;
+        this.tradeCount = tradeCount;
+        this.winCount = winCount;
+        this.loseCount = loseCount;
+        this.longCount = longCount;
+        this.shortCount = shortCount;
+        this.liquidationCount = liquidationCount;
+        this.maxLeverage = maxLeverage;
+        this.avgLeverage = avgLeverage;
+        this.marketReturn = marketReturn;
+        this.avgProfitRate = avgProfitRate;
+        this.maxProfitRate = maxProfitRate;
+        this.maxProfitAmount = maxProfitAmount;
+        this.maxLossRate = maxLossRate;
+        this.maxLossAmount = maxLossAmount;
+        this.maxDrawdown = maxDrawdown;
+        this.avgHoldingSeconds = avgHoldingSeconds;
+    }
+
+    public static SimulationStats create(
+            Simulation simulation,
+            int tradeCount,
+            int winCount,
+            int loseCount,
+            int longCount,
+            int shortCount,
+            int liquidationCount,
+            int maxLeverage,
+            BigDecimal avgLeverage,
+            BigDecimal marketReturn,
+            BigDecimal avgProfitRate,
+            BigDecimal maxProfitRate,
+            BigDecimal maxProfitAmount,
+            BigDecimal maxLossRate,
+            BigDecimal maxLossAmount,
+            BigDecimal maxDrawdown,
+            Long avgHoldingSeconds
+    ) {
+        return new SimulationStats(
+                simulation,
+                tradeCount,
+                winCount,
+                loseCount,
+                longCount,
+                shortCount,
+                liquidationCount,
+                maxLeverage,
+                avgLeverage,
+                marketReturn,
+                avgProfitRate,
+                maxProfitRate,
+                maxProfitAmount,
+                maxLossRate,
+                maxLossAmount,
+                maxDrawdown,
+                avgHoldingSeconds
+        );
+    }
 }
