@@ -108,6 +108,16 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void token이_없으면_simulation_stats를_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/simulations/{simulationId}/stats", 1L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -330,6 +340,64 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void 종료된_simulation_stats를_조회한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        Long simulationId = createSimulationAndExtractId(token);
+
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/stats", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.tradeCount").value(0))
+                .andExpect(jsonPath("$.data.winCount").value(0))
+                .andExpect(jsonPath("$.data.loseCount").value(0))
+                .andExpect(jsonPath("$.data.longCount").value(0))
+                .andExpect(jsonPath("$.data.shortCount").value(0))
+                .andExpect(jsonPath("$.data.liquidationCount").value(0))
+                .andExpect(jsonPath("$.data.maxLeverage").value(0))
+                .andExpect(jsonPath("$.data.avgLeverage").value(0.0000))
+                .andExpect(jsonPath("$.data.marketReturn").value(0.0000))
+                .andExpect(jsonPath("$.data.avgProfitRate").value(nullValue()))
+                .andExpect(jsonPath("$.data.maxProfitRate").value(nullValue()))
+                .andExpect(jsonPath("$.data.maxProfitAmount").value(nullValue()))
+                .andExpect(jsonPath("$.data.maxLossRate").value(nullValue()))
+                .andExpect(jsonPath("$.data.maxLossAmount").value(nullValue()))
+                .andExpect(jsonPath("$.data.avgHoldingSeconds").value(nullValue()));
+    }
+
+    @Test
+    void 다른_사용자의_simulation_stats는_조회할_수_없다() throws Exception {
+        String ownerToken = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "다른사용자");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        Long simulationId = createSimulationAndExtractId(ownerToken);
+
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/stats", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.message").value("시뮬레이션에 접근할 권한이 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 열린_position이_있으면_simulation_종료는_409를_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -446,6 +514,17 @@ class SimulationApiE2ETest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
+    }
+
+    private Long createSimulationAndExtractId(String token) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+        return root.path("data").path("simulationId").asLong();
     }
 
     private void createSimulation(String username, Asset asset, LocalDateTime startTime) {

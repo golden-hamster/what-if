@@ -7,14 +7,17 @@ import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesRespons
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationStatsResponse;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.SimulationService;
+import com.goldenhamster.whatif.service.SimulationStatsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class SimulationController {
 
     private final SimulationService simulationService;
+    private final SimulationStatsService simulationStatsService;
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<SimulationResponse>> getSimulation(
@@ -55,6 +59,15 @@ public class SimulationController {
             @AuthenticationPrincipal AuthUser authUser
     ) {
         SimulationTradingResponse response = simulationService.getSimulationTradingByUserId(authUser.id());
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/{simulationId}/stats")
+    public ResponseEntity<ApiResponse<SimulationStatsResponse>> getSimulationStats(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
+    ) {
+        SimulationStatsResponse response = simulationStatsService.getStats(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

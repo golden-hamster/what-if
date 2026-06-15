@@ -71,6 +71,7 @@ public class SimulationService {
     private final SimulationRepository simulationRepository;
     private final CandleQueryService candleQueryService;
     private final OrderService orderService;
+    private final SimulationStatsService simulationStatsService;
 
     @Transactional
     public SimulationResponse getSimulationByUserId(Long userId) {
@@ -144,6 +145,7 @@ public class SimulationService {
         BigDecimal finalAsset = calculateFinalAsset(account);
         BigDecimal profitRate = calculateSimulationProfitRate(finalAsset, simulation.getInitialAsset());
         simulation.finish(finalAsset, profitRate, LocalDateTime.now());
+        simulationStatsService.createStats(simulation);
 
         return SimulationFinishResponse.from(simulation);
     }
