@@ -279,6 +279,38 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
+    void 종료된_simulation_캔들_기록은_요청한_timeframe으로_조회한다() {
+        User user = createUserWithAccount("user-history-candles-5m");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, "1m", start, "10");
+        saveCandle(asset, "5m", start, "100");
+        saveCandle(asset, "5m", start.plusMinutes(5), "105");
+        saveCandle(asset, "5m", start.plusMinutes(10), "110");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                price("100000.00000000")
+        ));
+        simulation.changeCurrentTime(start.plusMinutes(15));
+        simulationService.finishSimulationByUserId(user.getId());
+
+        SimulationHistoryCandlesResponse response = simulationService.getSimulationCandlesById(
+                user.getId(),
+                simulation.getId(),
+                "5m"
+        );
+
+        assertThat(response.timeframe()).isEqualTo("5m");
+        assertThat(response.candles()).hasSize(3);
+        assertThat(response.candles()).extracting("openTime")
+                .containsExactly(start, start.plusMinutes(5), start.plusMinutes(10));
+        assertThat(response.candles()).extracting("openPrice")
+                .containsExactly(price("100"), price("105"), price("110"));
+    }
+
+    @Test
     void active_simulation의_전체_캔들_기록은_조회할_수_없다() {
         User user = createUserWithAccount("user-active-history-blocked");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -323,10 +355,37 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
+    void 내_simulation의_current_time_이전_완성_candle을_요청한_timeframe으로_조회한다() {
+        User user = createUserWithAccount("user-candles-5m");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, "1m", start, "10");
+        saveCandle(asset, "5m", start, "100");
+        saveCandle(asset, "5m", start.plusMinutes(5), "105");
+        saveCandle(asset, "5m", start.plusMinutes(10), "110");
+        saveCandle(asset, "5m", start.plusMinutes(15), "115");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start.plusMinutes(15),
+                new BigDecimal("100000.00000000")
+        ));
+
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId(), "5m", 3);
+
+        assertThat(response.timeframe()).isEqualTo("5m");
+        assertThat(response.candles()).hasSize(3);
+        assertThat(response.candles()).extracting("sequence")
+                .containsExactly(1, 2, 3);
+        assertThat(response.candles()).extracting("openPrice")
+                .containsExactly(price("100"), price("105"), price("110"));
+    }
+
+    @Test
     void 지원하지_않는_timeframe이면_candle_조회에_실패한다() {
         User user = createUserWithAccount("user8");
 
-        assertThatThrownBy(() -> simulationService.getSimulationCandlesByUserId(user.getId(), "5m", 100))
+        assertThatThrownBy(() -> simulationService.getSimulationCandlesByUserId(user.getId(), "2m", 100))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("지원하지 않는 timeframe입니다.");
     }
@@ -836,6 +895,10 @@ class SimulationServiceIntegrationTest {
         saveCandle(asset, openTime, openPrice, "101", "99", "100.5");
     }
 
+    private void saveCandle(Asset asset, String timeframe, LocalDateTime openTime, String openPrice) {
+        saveCandle(asset, timeframe, openTime, openPrice, "101", "99", "100.5");
+    }
+
     private void saveCandle(
             Asset asset,
             LocalDateTime openTime,
@@ -844,11 +907,23 @@ class SimulationServiceIntegrationTest {
             String lowPrice,
             String closePrice
     ) {
+        saveCandle(asset, "1m", openTime, openPrice, highPrice, lowPrice, closePrice);
+    }
+
+    private void saveCandle(
+            Asset asset,
+            String timeframe,
+            LocalDateTime openTime,
+            String openPrice,
+            String highPrice,
+            String lowPrice,
+            String closePrice
+    ) {
         candleRepository.save(Candle.create(
                 asset,
-                "1m",
+                timeframe,
                 openTime,
-                openTime.plusSeconds(59),
+                openTime.plusMinutes(minutesOf(timeframe)).minusSeconds(1),
                 price(openPrice),
                 price(highPrice),
                 price(lowPrice),
@@ -856,6 +931,18 @@ class SimulationServiceIntegrationTest {
                 price("10"),
                 price("1000")
         ));
+    }
+
+    private long minutesOf(String timeframe) {
+        return switch (timeframe) {
+            case "5m" -> 5L;
+            case "15m" -> 15L;
+            case "30m" -> 30L;
+            case "1h" -> 60L;
+            case "6h" -> 360L;
+            case "1d" -> 1_440L;
+            default -> 1L;
+        };
     }
 
     private BigDecimal price(String value) {

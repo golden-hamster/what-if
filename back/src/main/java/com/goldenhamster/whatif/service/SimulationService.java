@@ -63,6 +63,9 @@ public class SimulationService {
 
     private static final String DEFAULT_ASSET_SYMBOL = "BTC";
     private static final String BASE_TIMEFRAME = "1m";
+    private static final Set<String> SUPPORTED_CANDLE_TIMEFRAMES = Set.of(
+            "1m", "5m", "15m", "30m", "1h", "6h", "1d"
+    );
     private static final LocalDateTime MIN_RANDOM_START_TIME = LocalDateTime.of(2020, 1, 1, 0, 0);
     private static final Set<Integer> ALLOWED_ADVANCE_COUNTS = Set.of(1, 5, 20, 50, 100);
     private static final int MIN_CANDLE_LIMIT = 1;
@@ -228,7 +231,7 @@ public class SimulationService {
     }
 
     private void validateCandleRequest(String timeframe, int limit) {
-        if (!BASE_TIMEFRAME.equals(timeframe)) {
+        if (!SUPPORTED_CANDLE_TIMEFRAMES.contains(timeframe)) {
             throw new BadRequestException("지원하지 않는 timeframe입니다.");
         }
         if (limit < MIN_CANDLE_LIMIT || limit > MAX_CANDLE_LIMIT) {
@@ -237,7 +240,7 @@ public class SimulationService {
     }
 
     private void validateHistoryCandleRequest(String timeframe) {
-        if (!BASE_TIMEFRAME.equals(timeframe)) {
+        if (!SUPPORTED_CANDLE_TIMEFRAMES.contains(timeframe)) {
             throw new BadRequestException("지원하지 않는 timeframe입니다.");
         }
     }

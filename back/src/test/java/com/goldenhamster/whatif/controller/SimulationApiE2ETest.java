@@ -270,11 +270,39 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void 내_simulation_candle은_요청한_timeframe으로_조회한다() throws Exception {
+        String username = uniqueUsername();
+        String token = signupAndExtractToken(username, "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, "1m", start, "10.00000000");
+        saveCandle(asset, "5m", start, "100.00000000");
+        saveCandle(asset, "5m", start.plusMinutes(5), "105.00000000");
+        saveCandle(asset, "5m", start.plusMinutes(10), "110.00000000");
+        createSimulation(username, asset, start.plusMinutes(15));
+
+        mockMvc.perform(get("/api/simulations/me/candles")
+                        .queryParam("timeframe", "5m")
+                        .queryParam("limit", "3")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.timeframe").value("5m"))
+                .andExpect(jsonPath("$.data.candles.length()").value(3))
+                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candles[0].openPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.candles[1].openPrice").value(105.00000000))
+                .andExpect(jsonPath("$.data.candles[2].openPrice").value(110.00000000));
+    }
+
+    @Test
     void 지원하지_않는_timeframe이면_simulation_candle_조회는_400을_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
 
         mockMvc.perform(get("/api/simulations/me/candles")
-                        .queryParam("timeframe", "5m")
+                        .queryParam("timeframe", "2m")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
@@ -486,6 +514,48 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void 종료된_simulation_캔들_기록은_요청한_timeframe으로_조회한다() throws Exception {
+        String username = uniqueUsername();
+        String token = signupAndExtractToken(username, "password123!", "이삭");
+        User user = userRepository.findByUsername(username).orElseThrow();
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, "1m", start, "10.00000000");
+        saveCandle(asset, "1m", start.plusMinutes(14), "20.00000000");
+        saveCandle(asset, "5m", start, "100.00000000");
+        saveCandle(asset, "5m", start.plusMinutes(5), "105.00000000");
+        saveCandle(asset, "5m", start.plusMinutes(10), "110.00000000");
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                price("100000.00000000")
+        ));
+        simulation.changeCurrentTime(start.plusMinutes(15));
+        simulationRepository.saveAndFlush(simulation);
+
+        mockMvc.perform(post("/api/simulations/me/finish")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulation.getId())
+                        .queryParam("timeframe", "5m")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.timeframe").value("5m"))
+                .andExpect(jsonPath("$.data.candles.length()").value(3))
+                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candles[0].openTime").value("2021-01-01T00:00:00"))
+                .andExpect(jsonPath("$.data.candles[0].closeTime").value("2021-01-01T00:04:59"))
+                .andExpect(jsonPath("$.data.candles[2].openTime").value("2021-01-01T00:10:00"))
+                .andExpect(jsonPath("$.data.candles[2].closeTime").value("2021-01-01T00:14:59"));
+    }
+
+    @Test
     void active_simulation_캔들_기록은_조회할_수_없다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -689,12 +759,16 @@ class SimulationApiE2ETest {
     }
 
     private void saveCandle(Asset asset, LocalDateTime openTime, String closePrice) {
+        saveCandle(asset, "1m", openTime, closePrice);
+    }
+
+    private void saveCandle(Asset asset, String timeframe, LocalDateTime openTime, String closePrice) {
         BigDecimal close = price(closePrice);
         candleRepository.save(Candle.create(
                 asset,
-                "1m",
+                timeframe,
                 openTime,
-                openTime.plusSeconds(59),
+                openTime.plusMinutes(minutesOf(timeframe)).minusSeconds(1),
                 close,
                 close.add(BigDecimal.ONE),
                 close.subtract(BigDecimal.ONE),
@@ -702,6 +776,18 @@ class SimulationApiE2ETest {
                 price("10"),
                 price("1000")
         ));
+    }
+
+    private long minutesOf(String timeframe) {
+        return switch (timeframe) {
+            case "5m" -> 5L;
+            case "15m" -> 15L;
+            case "30m" -> 30L;
+            case "1h" -> 60L;
+            case "6h" -> 360L;
+            case "1d" -> 1_440L;
+            default -> 1L;
+        };
     }
 
     private BigDecimal price(String value) {
