@@ -9,11 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
+import com.goldenhamster.whatif.entity.AiSummary;
+import com.goldenhamster.whatif.entity.AiSummaryStatus;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
+import com.goldenhamster.whatif.repository.AiSummaryRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
@@ -56,6 +59,9 @@ class SimulationApiE2ETest {
 
     @Autowired
     private SimulationRepository simulationRepository;
+
+    @Autowired
+    private AiSummaryRepository aiSummaryRepository;
 
     @Test
     void token이_없으면_simulation을_생성할_수_없다() throws Exception {
@@ -111,6 +117,16 @@ class SimulationApiE2ETest {
     @Test
     void token이_없으면_simulation_stats를_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/simulations/{simulationId}/stats", 1L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void token이_없으면_ai_summary를_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", 1L)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
@@ -692,6 +708,109 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.orders[0].executedAt").value("2021-01-01T00:01:00"));
     }
 
+    @Test
+    void 완료된_ai_summary를_조회한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(token);
+        Simulation simulation = closeSimulation(simulationId);
+        LocalDateTime completedAt = LocalDateTime.of(2021, 1, 1, 1, 0);
+        aiSummaryRepository.saveAndFlush(AiSummary.completed(simulation, "좋은 진입과 빠른 청산이 돋보였습니다.", completedAt));
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.COMPLETED.name()))
+                .andExpect(jsonPath("$.data.summary").value("좋은 진입과 빠른 청산이 돋보였습니다."))
+                .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
+                .andExpect(jsonPath("$.data.completedAt").value("2021-01-01T01:00:00"))
+                .andExpect(jsonPath("$.data.createdAt").exists());
+    }
+
+    @Test
+    void 생성중인_ai_summary를_조회한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(token);
+        Simulation simulation = closeSimulation(simulationId);
+        aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.PENDING.name()))
+                .andExpect(jsonPath("$.data.summary").value(nullValue()))
+                .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
+                .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
+    }
+
+    @Test
+    void 실패한_ai_summary를_조회한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(token);
+        Simulation simulation = closeSimulation(simulationId);
+        aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "AI 리포트 생성 요청이 실패했습니다."));
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.FAILED.name()))
+                .andExpect(jsonPath("$.data.summary").value(nullValue()))
+                .andExpect(jsonPath("$.data.failureReason").value("AI 리포트 생성 요청이 실패했습니다."))
+                .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
+    }
+
+    @Test
+    void ai_summary가_없으면_404를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(token);
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 다른_사용자의_ai_summary는_조회할_수_없다() throws Exception {
+        String ownerToken = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "어드민123");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(ownerToken);
+        Simulation simulation = closeSimulation(simulationId);
+        aiSummaryRepository.saveAndFlush(AiSummary.completed(
+                simulation,
+                "소유자만 볼 수 있는 리포트입니다.",
+                LocalDateTime.of(2021, 1, 1, 1, 0)
+        ));
+
+        mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
     private String signupAndExtractToken(String username, String password, String nickname) throws Exception {
         SignupRequest request = new SignupRequest(username, password, nickname);
         MvcResult result = mockMvc.perform(post("/api/auth/signup")
@@ -752,6 +871,12 @@ class SimulationApiE2ETest {
                 .orElseThrow();
         simulation.changeCurrentTime(currentTime);
         simulationRepository.saveAndFlush(simulation);
+    }
+
+    private Simulation closeSimulation(Long simulationId) {
+        Simulation simulation = simulationRepository.findById(simulationId).orElseThrow();
+        simulation.finish(price("100000.00000000"), BigDecimal.ZERO, simulation.getCurrentTime());
+        return simulationRepository.saveAndFlush(simulation);
     }
 
     private void saveCandle(Asset asset, LocalDateTime openTime) {

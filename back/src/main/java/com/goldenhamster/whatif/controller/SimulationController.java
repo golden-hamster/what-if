@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
@@ -12,6 +13,7 @@ import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationStatsResponse;
 import com.goldenhamster.whatif.security.AuthUser;
+import com.goldenhamster.whatif.service.AiSummaryService;
 import com.goldenhamster.whatif.service.SimulationService;
 import com.goldenhamster.whatif.service.SimulationStatsService;
 import jakarta.validation.Valid;
@@ -34,6 +36,7 @@ public class SimulationController {
 
     private final SimulationService simulationService;
     private final SimulationStatsService simulationStatsService;
+    private final AiSummaryService aiSummaryService;
 
     @GetMapping("/me/active")
     public ResponseEntity<ApiResponse<SimulationResponse>> getActiveSimulation(
@@ -79,6 +82,15 @@ public class SimulationController {
             @PathVariable Long simulationId
     ) {
         SimulationStatsResponse response = simulationStatsService.getStats(authUser.id(), simulationId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/{simulationId}/ai-summary")
+    public ResponseEntity<ApiResponse<AiSummaryResponse>> getAiSummary(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
+    ) {
+        AiSummaryResponse response = aiSummaryService.getSummary(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
