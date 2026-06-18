@@ -17,3 +17,10 @@ spring:
 jwt:
   secret-key: d2hhdGlmLXRlc3Qtand0LXNlY3JldC1rZXktMzJieXRlcyEh
   access-token-expiration-millis: 604800000
+
+openai:
+  base-url: http://localhost
+  api-key: test-openai-api-key
+  model: test-model
+  connect-timeout: 1s
+  read-timeout: 1s
