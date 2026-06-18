@@ -8,28 +8,37 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.goldenhamster.whatif.client.AiReportClient;
+import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
 import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
 import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.AiSummaryStatus;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
+import com.goldenhamster.whatif.exception.AiReportClientException;
 import com.goldenhamster.whatif.repository.AiSummaryRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
+import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -62,6 +71,17 @@ class SimulationApiE2ETest {
 
     @Autowired
     private AiSummaryRepository aiSummaryRepository;
+
+    @Autowired
+    private SimulationStatsRepository simulationStatsRepository;
+
+    @Autowired
+    private FakeAiReportClient fakeAiReportClient;
+
+    @BeforeEach
+    void setUp() {
+        fakeAiReportClient.reset();
+    }
 
     @Test
     void token이_없으면_simulation을_생성할_수_없다() throws Exception {
@@ -127,6 +147,16 @@ class SimulationApiE2ETest {
     @Test
     void token이_없으면_ai_summary를_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", 1L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void token이_없으면_ai_summary를_생성할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", 1L)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
@@ -811,6 +841,51 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
+    @Test
+    void ai_summary를_생성한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(token);
+        Simulation simulation = closeSimulation(simulationId);
+        saveStats(simulation);
+        fakeAiReportClient.nextSummary = "AI가 작성한 플레이 리포트입니다.";
+
+        mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.COMPLETED.name()))
+                .andExpect(jsonPath("$.data.summary").value("AI가 작성한 플레이 리포트입니다."))
+                .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
+                .andExpect(jsonPath("$.data.completedAt").exists());
+    }
+
+    @Test
+    void ai_summary_생성_실패는_FAILED_상태로_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
+        Long simulationId = createSimulationAndExtractId(token);
+        Simulation simulation = closeSimulation(simulationId);
+        saveStats(simulation);
+        fakeAiReportClient.exception = new AiReportClientException("OpenAI 리포트 생성 요청이 실패했습니다.");
+
+        mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.FAILED.name()))
+                .andExpect(jsonPath("$.data.summary").value(nullValue()))
+                .andExpect(jsonPath("$.data.failureReason").value("OpenAI 리포트 생성 요청이 실패했습니다."))
+                .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
+    }
+
     private String signupAndExtractToken(String username, String password, String nickname) throws Exception {
         SignupRequest request = new SignupRequest(username, password, nickname);
         MvcResult result = mockMvc.perform(post("/api/auth/signup")
@@ -879,6 +954,27 @@ class SimulationApiE2ETest {
         return simulationRepository.saveAndFlush(simulation);
     }
 
+    private void saveStats(Simulation simulation) {
+        simulationStatsRepository.saveAndFlush(SimulationStats.create(
+                simulation,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                price("0.0000"),
+                price("0.0000"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        ));
+    }
+
     private void saveCandle(Asset asset, LocalDateTime openTime) {
         saveCandle(asset, openTime, "100.5");
     }
@@ -921,5 +1017,34 @@ class SimulationApiE2ETest {
 
     private String uniqueUsername() {
         return "user_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    @TestConfiguration
+    static class SimulationApiE2ETestConfig {
+
+        @Bean
+        @Primary
+        FakeAiReportClient fakeAiReportClient() {
+            return new FakeAiReportClient();
+        }
+    }
+
+    static class FakeAiReportClient implements AiReportClient {
+
+        private String nextSummary = "AI 리포트";
+        private AiReportClientException exception;
+
+        @Override
+        public String generate(AiReportPrompt prompt) {
+            if (exception != null) {
+                throw exception;
+            }
+            return nextSummary;
+        }
+
+        private void reset() {
+            nextSummary = "AI 리포트";
+            exception = null;
+        }
     }
 }

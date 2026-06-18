@@ -100,4 +100,19 @@ public class AiSummary extends BaseEntity {
         this.failureReason = Objects.requireNonNull(failureReason);
         this.completedAt = null;
     }
+
+    public void startGeneration() {
+        this.status = AiSummaryStatus.PENDING;
+        this.summary = null;
+        this.failureReason = null;
+        this.completedAt = null;
+    }
+
+    public boolean isPending() {
+        return status == AiSummaryStatus.PENDING;
+    }
+
+    public boolean isCompleted() {
+        return status == AiSummaryStatus.COMPLETED;
+    }
 }
