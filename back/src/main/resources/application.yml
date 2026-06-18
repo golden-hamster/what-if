@@ -20,3 +20,10 @@ jwt:
 candle-import:
   enabled: ${CANDLE_IMPORT_ENABLED:false}
   data-path: ${CANDLE_IMPORT_DATA_PATH:}
+
+openai:
+  base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+  api-key: ${OPENAI_API_KEY:}
+  model: ${OPENAI_MODEL:gpt-5.5}
+  connect-timeout: ${OPENAI_CONNECT_TIMEOUT:3s}
+  read-timeout: ${OPENAI_READ_TIMEOUT:30s}

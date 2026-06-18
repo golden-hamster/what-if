@@ -13,6 +13,7 @@ import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationStatsResponse;
 import com.goldenhamster.whatif.security.AuthUser;
+import com.goldenhamster.whatif.service.AiSummaryGenerateService;
 import com.goldenhamster.whatif.service.AiSummaryService;
 import com.goldenhamster.whatif.service.SimulationService;
 import com.goldenhamster.whatif.service.SimulationStatsService;
@@ -37,6 +38,7 @@ public class SimulationController {
     private final SimulationService simulationService;
     private final SimulationStatsService simulationStatsService;
     private final AiSummaryService aiSummaryService;
+    private final AiSummaryGenerateService aiSummaryGenerateService;
 
     @GetMapping("/me/active")
     public ResponseEntity<ApiResponse<SimulationResponse>> getActiveSimulation(
@@ -91,6 +93,15 @@ public class SimulationController {
             @PathVariable Long simulationId
     ) {
         AiSummaryResponse response = aiSummaryService.getSummary(authUser.id(), simulationId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @PostMapping("/{simulationId}/ai-summary/generate")
+    public ResponseEntity<ApiResponse<AiSummaryResponse>> generateAiSummary(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
+    ) {
+        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

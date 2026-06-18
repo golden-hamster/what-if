@@ -1,0 +1,290 @@
+package com.goldenhamster.whatif.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.goldenhamster.whatif.client.AiReportClient;
+import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.entity.AiSummary;
+import com.goldenhamster.whatif.entity.AiSummaryStatus;
+import com.goldenhamster.whatif.entity.Asset;
+import com.goldenhamster.whatif.entity.Simulation;
+import com.goldenhamster.whatif.entity.SimulationStats;
+import com.goldenhamster.whatif.entity.User;
+import com.goldenhamster.whatif.exception.AiReportClientException;
+import com.goldenhamster.whatif.exception.BadRequestException;
+import com.goldenhamster.whatif.exception.ConflictException;
+import com.goldenhamster.whatif.exception.ForbiddenException;
+import com.goldenhamster.whatif.repository.AiSummaryRepository;
+import com.goldenhamster.whatif.repository.AssetRepository;
+import com.goldenhamster.whatif.repository.SimulationRepository;
+import com.goldenhamster.whatif.repository.SimulationStatsRepository;
+import com.goldenhamster.whatif.repository.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@SpringBootTest
+class AiSummaryGenerateServiceIntegrationTest {
+
+    @Autowired
+    private AiSummaryGenerateService aiSummaryGenerateService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AssetRepository assetRepository;
+
+    @Autowired
+    private SimulationRepository simulationRepository;
+
+    @Autowired
+    private SimulationStatsRepository simulationStatsRepository;
+
+    @Autowired
+    private AiSummaryRepository aiSummaryRepository;
+
+    @Autowired
+    private FakeAiReportClient fakeAiReportClient;
+
+    @BeforeEach
+    void setUp() {
+        fakeAiReportClient.reset();
+    }
+
+    @Test
+    void ai_summary가_없으면_PENDING으로_시작한_뒤_COMPLETED로_저장한다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+        saveStats(simulation);
+        fakeAiReportClient.nextSummary = "AI 리포트 생성 완료";
+
+        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+
+        AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(response.summary()).isEqualTo("AI 리포트 생성 완료");
+        assertThat(response.failureReason()).isNull();
+        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(saved.getSummary()).isEqualTo("AI 리포트 생성 완료");
+        assertThat(fakeAiReportClient.callCount).isEqualTo(1);
+    }
+
+    @Test
+    void 이미_COMPLETED이면_OpenAI를_호출하지_않고_기존_결과를_반환한다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+        saveStats(simulation);
+        aiSummaryRepository.saveAndFlush(AiSummary.completed(
+                simulation,
+                "기존 리포트",
+                LocalDateTime.of(2021, 1, 2, 0, 0)
+        ));
+
+        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(response.summary()).isEqualTo("기존 리포트");
+        assertThat(fakeAiReportClient.callCount).isZero();
+    }
+
+    @Test
+    void 이미_PENDING이면_중복_생성을_막는다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+        saveStats(simulation);
+        aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
+
+        assertThatThrownBy(() -> aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("AI 리포트 생성이 이미 진행 중입니다.");
+        assertThat(fakeAiReportClient.callCount).isZero();
+    }
+
+    @Test
+    void FAILED이면_PENDING으로_전환한_뒤_다시_COMPLETED로_저장한다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+        saveStats(simulation);
+        aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "이전 실패"));
+        fakeAiReportClient.nextSummary = "재시도 성공";
+
+        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+
+        AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(response.summary()).isEqualTo("재시도 성공");
+        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(saved.getFailureReason()).isNull();
+        assertThat(fakeAiReportClient.callCount).isEqualTo(1);
+    }
+
+    @Test
+    void OpenAI_호출이_실패하면_FAILED로_저장하고_응답한다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+        saveStats(simulation);
+        fakeAiReportClient.exception = new AiReportClientException("OpenAI 리포트 생성 요청이 실패했습니다.");
+
+        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+
+        AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.FAILED);
+        assertThat(response.summary()).isNull();
+        assertThat(response.failureReason()).isEqualTo("OpenAI 리포트 생성 요청이 실패했습니다.");
+        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
+        assertThat(saved.getFailureReason()).isEqualTo("OpenAI 리포트 생성 요청이 실패했습니다.");
+        assertThat(fakeAiReportClient.callCount).isEqualTo(1);
+    }
+
+    @Test
+    void 통계가_없으면_FAILED로_저장하고_응답한다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+
+        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+
+        AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.FAILED);
+        assertThat(response.summary()).isNull();
+        assertThat(response.failureReason()).isEqualTo("시뮬레이션 통계를 찾을 수 없습니다.");
+        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
+        assertThat(saved.getFailureReason()).isEqualTo("시뮬레이션 통계를 찾을 수 없습니다.");
+        assertThat(fakeAiReportClient.callCount).isZero();
+    }
+
+    @Test
+    void 종료되지_않은_simulation은_생성할_수_없다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveActiveSimulation(user, asset);
+
+        assertThatThrownBy(() -> aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("종료된 시뮬레이션만 AI 리포트를 생성할 수 있습니다.");
+        assertThat(aiSummaryRepository.findBySimulationId(simulation.getId())).isEmpty();
+        assertThat(fakeAiReportClient.callCount).isZero();
+    }
+
+    @Test
+    void 다른_사용자의_simulation은_생성할_수_없다() {
+        User owner = saveUser();
+        User other = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(owner, asset);
+        saveStats(simulation);
+
+        assertThatThrownBy(() -> aiSummaryGenerateService.generateSummary(other.getId(), simulation.getId()))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("시뮬레이션에 접근할 권한이 없습니다.");
+        assertThat(aiSummaryRepository.findBySimulationId(simulation.getId())).isEmpty();
+        assertThat(fakeAiReportClient.callCount).isZero();
+    }
+
+    private User saveUser() {
+        String username = "ai_generate_" + UUID.randomUUID().toString().replace("-", "");
+        return userRepository.save(User.create(username, "password", "이삭"));
+    }
+
+    private Simulation saveActiveSimulation(User user, Asset asset) {
+        return simulationRepository.saveAndFlush(Simulation.create(
+                user,
+                asset,
+                LocalDateTime.of(2021, 1, 1, 0, 0),
+                price("100000.00000000")
+        ));
+    }
+
+    private Simulation saveClosedSimulation(User user, Asset asset) {
+        LocalDateTime startTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                startTime,
+                price("100000.00000000")
+        ));
+        LocalDateTime endTime = startTime.plusHours(1);
+        simulation.changeCurrentTime(endTime);
+        simulation.finish(price("105000.00000000"), price("5.0000"), endTime);
+        return simulationRepository.saveAndFlush(simulation);
+    }
+
+    private void saveStats(Simulation simulation) {
+        simulationStatsRepository.saveAndFlush(SimulationStats.create(
+                simulation,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                price("0.0000"),
+                price("5.0000"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        ));
+    }
+
+    private BigDecimal price(String value) {
+        return new BigDecimal(value);
+    }
+
+    private String uniqueSymbol() {
+        return "BTC" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+    }
+
+    @TestConfiguration
+    static class AiSummaryGenerateServiceTestConfig {
+
+        @Bean
+        @Primary
+        FakeAiReportClient fakeAiReportClient() {
+            return new FakeAiReportClient();
+        }
+    }
+
+    static class FakeAiReportClient implements AiReportClient {
+
+        private String nextSummary = "AI 리포트";
+        private AiReportClientException exception;
+        private int callCount;
+
+        @Override
+        public String generate(AiReportPrompt prompt) {
+            callCount++;
+            if (exception != null) {
+                throw exception;
+            }
+            return nextSummary;
+        }
+
+        private void reset() {
+            nextSummary = "AI 리포트";
+            exception = null;
+            callCount = 0;
+        }
+    }
+}
