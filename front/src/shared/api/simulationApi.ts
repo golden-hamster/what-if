@@ -81,7 +81,7 @@ export interface SimulationCandlesRequest {
   timeframe?: string
 }
 
-export const mySimulationQueryKey = ['simulation', 'me'] as const
+export const activeSimulationQueryKey = ['simulation', 'me', 'active'] as const
 export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
 
 export function mySimulationCandlesQueryKey({
@@ -91,8 +91,8 @@ export function mySimulationCandlesQueryKey({
   return ['simulation', 'me', 'candles', timeframe, limit] as const
 }
 
-export async function getMySimulation(): Promise<SimulationResponse> {
-  const response = await request<SimulationResponse>('/api/simulations/me')
+export async function getMyActiveSimulation(): Promise<SimulationResponse> {
+  const response = await request<SimulationResponse>('/api/simulations/me/active')
   return response.data
 }
 
