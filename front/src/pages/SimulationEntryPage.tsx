@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import {
+  activeSimulationQueryKey,
   createSimulation,
-  getMySimulation,
-  mySimulationQueryKey,
+  getMyActiveSimulation,
 } from '../shared/api/simulationApi'
 import type { SimulationResponse } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
@@ -22,8 +22,8 @@ export function SimulationEntryPage() {
   const { user } = useAuth()
 
   const simulationQuery = useQuery<SimulationResponse, Error>({
-    queryFn: getMySimulation,
-    queryKey: mySimulationQueryKey,
+    queryFn: getMyActiveSimulation,
+    queryKey: activeSimulationQueryKey,
     retry: false,
   })
 
@@ -33,19 +33,19 @@ export function SimulationEntryPage() {
       if (error instanceof ApiError && error.status === 409) {
         void queryClient
           .fetchQuery({
-            queryFn: getMySimulation,
-            queryKey: mySimulationQueryKey,
+            queryFn: getMyActiveSimulation,
+            queryKey: activeSimulationQueryKey,
           })
           .then((existingSimulation) => {
             navigate(`/trade/${existingSimulation.simulationId}`)
           })
           .catch(() => {
-            void queryClient.invalidateQueries({ queryKey: mySimulationQueryKey })
+            void queryClient.invalidateQueries({ queryKey: activeSimulationQueryKey })
           })
       }
     },
     onSuccess: (simulation) => {
-      queryClient.setQueryData(mySimulationQueryKey, simulation)
+      queryClient.setQueryData(activeSimulationQueryKey, simulation)
       navigate(`/trade/${simulation.simulationId}`)
     },
   })

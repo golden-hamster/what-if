@@ -8,13 +8,13 @@ import {
   type MarketOrderSide,
 } from '../shared/api/orderApi'
 import {
+  activeSimulationQueryKey,
   advanceMySimulation,
   finishMySimulation,
-  getMySimulation,
+  getMyActiveSimulation,
   getMySimulationCandles,
   getMySimulationTrading,
   mySimulationCandlesQueryKey,
-  mySimulationQueryKey,
   mySimulationTradingQueryKey,
 } from '../shared/api/simulationApi'
 import type {
@@ -78,8 +78,8 @@ export function TradingPage() {
   const [isFinishConfirmOpen, setIsFinishConfirmOpen] = useState(false)
 
   const simulationQuery = useQuery({
-    queryFn: getMySimulation,
-    queryKey: mySimulationQueryKey,
+    queryFn: getMyActiveSimulation,
+    queryKey: activeSimulationQueryKey,
     retry: false,
   })
 
@@ -113,7 +113,7 @@ export function TradingPage() {
     onSuccess: (response) => {
       setIsFinishConfirmOpen(false)
       queryClient.setQueryData<SimulationResponse | undefined>(
-        mySimulationQueryKey,
+        activeSimulationQueryKey,
         (currentSimulation) =>
           currentSimulation === undefined
             ? currentSimulation
