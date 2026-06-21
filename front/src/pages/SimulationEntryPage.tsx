@@ -62,13 +62,7 @@ export function SimulationEntryPage() {
     <main className="app-shell">
       <header className="app-header">
         <Link className="brand-block" to="/">
-          <span className="brand-mark" aria-hidden="true">
-            WI
-          </span>
-          <div>
-            <p className="eyebrow">Simulation</p>
-            <h1>시뮬레이션 진입</h1>
-          </div>
+          <h1>그때살걸</h1>
         </Link>
         <UserMenu />
       </header>

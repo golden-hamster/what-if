@@ -1,4 +1,4 @@
-import { lazy, Suspense, type FormEvent, useState } from 'react'
+import { lazy, Suspense, type CSSProperties, type FormEvent, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
@@ -20,25 +20,39 @@ import {
 import type {
   SimulationAdvanceCount,
   SimulationAdvanceResponse,
-  SimulationCandleResponse,
+  SimulationCandlesResponse,
   SimulationFinishResponse,
   SimulationResponse,
+  SimulationTradingOrderResponse,
   SimulationTradingPositionResponse,
   SimulationTradingResponse,
 } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
-import { useAuth } from '../shared/auth/useAuth'
 import { UserMenu } from '../shared/components/UserMenu'
 
 const candleLimit = 100
-const timeframe = '1m'
+const defaultTimeframe = '1m'
+const timeframeOptions = ['1m', '5m', '15m', '30m', '1h', '6h', '1d'] as const
 const advanceCounts = [1, 5, 20, 50, 100] as const
 const leverageOptions = [1, 2, 5, 10, 20, 50, 100] as const
+const fallbackMarginSliderMax = 100000
+const marginSliderMin = 0
+const minimumMarginSliderMax = 1
 const TradingChart = lazy(() =>
   import('./TradingChart').then((module) => ({ default: module.TradingChart })),
 )
 
 type ChartMode = 'candle' | 'line'
+type Timeframe = (typeof timeframeOptions)[number]
+type TradingDockTab = 'open-orders' | 'order-history' | 'position-history' | 'positions' | 'trade-history'
+
+const tradingDockTabs: Array<{ id: TradingDockTab; label: string }> = [
+  { id: 'positions', label: 'Positions' },
+  { id: 'open-orders', label: 'Open Orders' },
+  { id: 'order-history', label: 'Order History' },
+  { id: 'trade-history', label: 'Trade History' },
+  { id: 'position-history', label: 'Position History' },
+]
 
 const priceFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
@@ -68,13 +82,13 @@ const usdFormatter = new Intl.NumberFormat('en-US', {
 
 export function TradingPage() {
   const queryClient = useQueryClient()
-  const { user } = useAuth()
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
+  const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>(defaultTimeframe)
   const [selectedAdvanceCount, setSelectedAdvanceCount] = useState<SimulationAdvanceCount>(1)
   const [leverage, setLeverage] = useState<number>(10)
   const [margin, setMargin] = useState<string>('1000')
   const [orderSide, setOrderSide] = useState<MarketOrderSide>('BUY')
-  const [advancedCandles, setAdvancedCandles] = useState<SimulationCandleResponse[]>([])
+  const [activeDockTab, setActiveDockTab] = useState<TradingDockTab>('positions')
   const [isFinishConfirmOpen, setIsFinishConfirmOpen] = useState(false)
 
   const simulationQuery = useQuery({
@@ -84,8 +98,8 @@ export function TradingPage() {
   })
 
   const candlesQuery = useQuery({
-    queryFn: () => getMySimulationCandles({ limit: candleLimit, timeframe }),
-    queryKey: mySimulationCandlesQueryKey({ limit: candleLimit, timeframe }),
+    queryFn: () => getMySimulationCandles({ limit: candleLimit, timeframe: selectedTimeframe }),
+    queryKey: mySimulationCandlesQueryKey({ limit: candleLimit, timeframe: selectedTimeframe }),
     retry: false,
   })
 
@@ -98,9 +112,15 @@ export function TradingPage() {
   const advanceMutation = useMutation<SimulationAdvanceResponse, Error, SimulationAdvanceCount>({
     mutationFn: advanceMySimulation,
     onSuccess: (response) => {
-      setAdvancedCandles((currentCandles) =>
-        mergeCandles(currentCandles, response.candles).slice(-candleLimit),
+      queryClient.setQueryData<SimulationCandlesResponse>(
+        mySimulationCandlesQueryKey({ limit: candleLimit, timeframe: response.timeframe }),
+        (currentCandles) => appendCandles(currentCandles, response),
       )
+      if (selectedTimeframe !== response.timeframe) {
+        void queryClient.invalidateQueries({
+          queryKey: mySimulationCandlesQueryKey({ limit: candleLimit, timeframe: selectedTimeframe }),
+        })
+      }
       queryClient.setQueryData<SimulationTradingResponse>(
         mySimulationTradingQueryKey,
         response.trading,
@@ -119,7 +139,20 @@ export function TradingPage() {
             ? currentSimulation
             : { ...currentSimulation, status: response.status },
       )
-      void queryClient.invalidateQueries({ queryKey: mySimulationTradingQueryKey })
+      queryClient.setQueryData<SimulationTradingResponse | undefined>(
+        mySimulationTradingQueryKey,
+        (currentTradingState) =>
+          currentTradingState === undefined
+            ? currentTradingState
+            : {
+                ...currentTradingState,
+                account: {
+                  availableBalance: response.finalAsset,
+                  lockedBalance: 0,
+                },
+                position: null,
+              },
+      )
     },
     onError: () => {
       setIsFinishConfirmOpen(false)
@@ -148,20 +181,36 @@ export function TradingPage() {
   const finishResult = finishMutation.data ?? null
   const isSimulationClosed =
     finishResult?.status === 'CLOSED' || simulationQuery.data?.status === 'CLOSED'
-  const candles = mergeCandles(candlesQuery.data?.candles ?? [], advancedCandles).slice(-candleLimit)
+  const candles = candlesQuery.data?.candles ?? []
   const advanceErrorMessage = getNullableErrorMessage(advanceMutation.error)
   const orderErrorMessage = getNullableErrorMessage(orderMutation.error)
   const closeAllErrorMessage = getNullableErrorMessage(closeAllMutation.error)
   const finishErrorMessage = getNullableErrorMessage(finishMutation.error)
+  const tradingState = tradingQuery.data
+  const accountAvailableBalance =
+    finishResult?.finalAsset ?? tradingState?.account.availableBalance ?? null
+  const accountLockedBalance =
+    finishResult !== null ? 0 : (tradingState?.account.lockedBalance ?? null)
+  const hasAccountSummary = accountAvailableBalance !== null && accountLockedBalance !== null
   const isAdvanceDisabled =
     isSimulationClosed ||
     candlesQuery.isLoading ||
     candlesQuery.isError ||
     advanceMutation.isPending
-  const currentTimeframe = advanceMutation.data?.timeframe ?? candlesQuery.data?.timeframe ?? timeframe
-  const tradingState = tradingQuery.data
+  const currentTimeframe = candlesQuery.data?.timeframe ?? selectedTimeframe
   const currentPosition = tradingState?.position ?? null
   const marginValue = Number(margin)
+  const availableBalanceValue = toNullableNumber(tradingState?.account.availableBalance ?? null)
+  const marginSliderMax = getMarginSliderMax(availableBalanceValue)
+  const marginSliderValue = Number.isFinite(marginValue)
+    ? clampNumber(marginValue, marginSliderMin, marginSliderMax)
+    : marginSliderMin
+  const marginPercentValue = getMarginPercent(marginSliderValue, marginSliderMax)
+  const marginPercentInputValue = formatMarginPercentInput(marginPercentValue)
+  const selectedLeverageIndex = Math.max(
+    0,
+    leverageOptions.findIndex((option) => option === leverage),
+  )
   const isOrderDisabled =
     isSimulationClosed ||
     orderMutation.isPending ||
@@ -211,6 +260,21 @@ export function TradingPage() {
     closeAllMutation.mutate()
   }
 
+  function handleMarginPercentChange(value: string) {
+    if (value.trim() === '') {
+      setMargin('')
+      return
+    }
+
+    const percent = Number(value)
+    if (!Number.isFinite(percent)) {
+      return
+    }
+
+    const nextMargin = (clampNumber(percent, 0, 100) / 100) * marginSliderMax
+    setMargin(formatMarginInput(nextMargin))
+  }
+
   function handleOpenFinishConfirm() {
     if (isFinishDisabled) {
       return
@@ -238,13 +302,15 @@ export function TradingPage() {
     <main className="trading-terminal">
       <header className="terminal-topbar">
         <Link className="brand-block terminal-brand" to="/">
-          <span className="brand-wordmark">What If</span>
+          <h1>그때살걸</h1>
         </Link>
         <UserMenu />
       </header>
 
       <section className="trading-layout futures-layout">
-        <section className="market-panel terminal-panel">
+        <section
+          className={`market-panel terminal-panel${isSimulationClosed ? ' market-panel-result' : ''}`}
+        >
           <div className="panel-header">
             <div>
               <span className="label">Market</span>
@@ -297,27 +363,50 @@ export function TradingPage() {
             <div className="market-workspace">
               <section className="chart-workbench">
                 <div className="chart-toolbar">
-                  <div
-                    className="segmented-control chart-mode"
-                    role="tablist"
-                    aria-label="Chart mode"
-                  >
-                    <button
-                      aria-selected={chartMode === 'candle'}
-                      onClick={() => setChartMode('candle')}
-                      role="tab"
-                      type="button"
-                    >
-                      Candle
-                    </button>
-                    <button
-                      aria-selected={chartMode === 'line'}
-                      onClick={() => setChartMode('line')}
-                      role="tab"
-                      type="button"
-                    >
-                      Line
-                    </button>
+                  <div className="chart-toolbar-left">
+                    <div className="timeframe-control" role="group" aria-label="Timeframe">
+                      {timeframeOptions.map((option) => (
+                        <button
+                          aria-pressed={selectedTimeframe === option}
+                          key={option}
+                          onClick={() => setSelectedTimeframe(option)}
+                          type="button"
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="chart-view-toggle">
+                      <button
+                        aria-label={chartMode === 'candle' ? 'Line chart로 전환' : 'Candle chart로 전환'}
+                        aria-pressed="true"
+                        onClick={() => setChartMode((mode) => (mode === 'candle' ? 'line' : 'candle'))}
+                        title={chartMode === 'candle' ? 'Line chart로 전환' : 'Candle chart로 전환'}
+                        type="button"
+                      >
+                        {chartMode === 'candle' ? (
+                          <span className="chart-type-icon chart-type-icon-candle" aria-hidden="true">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                        ) : (
+                          <svg
+                            className="chart-type-icon chart-type-icon-line"
+                            aria-hidden="true"
+                            viewBox="0 0 20 20"
+                          >
+                            <path d="M3 14L7.5 9.5L11 12L17 5" />
+                            <circle cx="3" cy="14" r="1.4" />
+                            <circle cx="7.5" cy="9.5" r="1.4" />
+                            <circle cx="11" cy="12" r="1.4" />
+                            <circle cx="17" cy="5" r="1.4" />
+                          </svg>
+                        )}
+                        <span className="sr-only">{chartMode === 'candle' ? 'Candle' : 'Line'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="advance-actions">
@@ -366,158 +455,164 @@ export function TradingPage() {
                 >
                   <TradingChart candles={candles} mode={chartMode} />
                 </Suspense>
+                <TradingDock
+                  activeTab={activeDockTab}
+                  closeAllErrorMessage={closeAllErrorMessage}
+                  isCloseAllDisabled={isCloseAllDisabled}
+                  isCloseAllPending={closeAllMutation.isPending}
+                  isSimulationClosed={isSimulationClosed}
+                  onCloseAll={handleCloseAll}
+                  onTabChange={setActiveDockTab}
+                  orders={tradingState?.orders ?? []}
+                  position={currentPosition}
+                />
+                {finishResult !== null ? <SimulationResultPanel result={finishResult} /> : null}
               </section>
             </div>
           ) : null}
         </section>
 
-        <aside className="detail-panel trading-side-panel terminal-panel order-terminal-panel">
-          <section className="side-section">
-            <div className="side-section-header">
-              <div>
-                <span className="label">Account</span>
-                <h2>{user?.nickname ?? user?.username}</h2>
-              </div>
-              <button
-                className="tiny-button"
-                disabled={tradingQuery.isFetching}
-                onClick={() => void tradingQuery.refetch()}
-                type="button"
-              >
-                새로고침
-              </button>
-            </div>
+        {!isSimulationClosed ? (
+          <aside className="detail-panel trading-side-panel terminal-panel order-terminal-panel">
+            <section className="side-section">
+              {tradingQuery.isLoading ? <p className="status-message">거래 상태 조회 중</p> : null}
 
-            {tradingQuery.isLoading ? <p className="status-message">거래 상태 조회 중</p> : null}
+              {tradingQuery.isError ? (
+                <div className="feedback-panel compact-feedback" role="alert">
+                  <strong>거래 상태를 불러오지 못했습니다.</strong>
+                  <p>{getErrorMessage(tradingQuery.error)}</p>
+                </div>
+              ) : null}
 
-            {tradingQuery.isError ? (
-              <div className="feedback-panel compact-feedback" role="alert">
-                <strong>거래 상태를 불러오지 못했습니다.</strong>
-                <p>{getErrorMessage(tradingQuery.error)}</p>
-              </div>
-            ) : null}
-
-            {tradingState !== undefined ? (
-              <dl className="compact-list">
-                <div>
-                  <dt>Available</dt>
-                  <dd>{formatUsd(tradingState.account.availableBalance)}</dd>
-                </div>
-                <div>
-                  <dt>Locked</dt>
-                  <dd>{formatUsd(tradingState.account.lockedBalance)}</dd>
-                </div>
-                <div>
-                  <dt>Mode</dt>
-                  <dd>One-way</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{isSimulationClosed ? 'Closed' : 'Active'}</dd>
-                </div>
-              </dl>
-            ) : null}
-          </section>
-
-          {finishResult !== null ? (
-            <section className="side-section finish-section">
-              <div className="side-section-header">
-                <div>
-                  <span className="label">Simulation</span>
-                  <h2>Closed</h2>
-                </div>
-              </div>
-              <dl className="compact-list finish-summary">
-                <div>
-                  <dt>Final Asset</dt>
-                  <dd>{formatUsd(finishResult.finalAsset)}</dd>
-                </div>
-                <div data-tone={getToneFromNumber(finishResult.profitRate)}>
-                  <dt>Profit Rate</dt>
-                  <dd>{formatPercent(toNullableNumber(finishResult.profitRate))}</dd>
-                </div>
-                <div>
-                  <dt>Closed At</dt>
-                  <dd>{formatDateTime(finishResult.closedAt)}</dd>
-                </div>
-              </dl>
+              {hasAccountSummary ? (
+                <dl className="compact-list">
+                  <div>
+                    <dt>Available</dt>
+                    <dd>{formatUsd(accountAvailableBalance)}</dd>
+                  </div>
+                  <div>
+                    <dt>Locked</dt>
+                    <dd>{formatUsd(accountLockedBalance)}</dd>
+                  </div>
+                </dl>
+              ) : null}
             </section>
-          ) : null}
 
-          <form className="order-ticket" onSubmit={handleOrderSubmit}>
-            <span className="label">Market Order</span>
-            <div className="side-toggle" role="group" aria-label="주문 방향">
-              <button
-                aria-pressed={orderSide === 'BUY'}
-                onClick={() => setOrderSide('BUY')}
-                type="button"
-              >
-                BUY
-              </button>
-              <button
-                aria-pressed={orderSide === 'SELL'}
-                onClick={() => setOrderSide('SELL')}
-                type="button"
-              >
-                SELL
-              </button>
-            </div>
-
-            <label className="field-label order-field">
-              Margin (USD)
-              <input
-                inputMode="decimal"
-                min="0"
-                onChange={(event) => setMargin(event.target.value)}
-                placeholder="1000"
-                step="0.00000001"
-                type="number"
-                value={margin}
-              />
-            </label>
-
-            <div className="leverage-picker" aria-label="레버리지">
-              {leverageOptions.map((option) => (
+            <form className="order-ticket" onSubmit={handleOrderSubmit}>
+              <span className="label">Market Order</span>
+              <div className="side-toggle" role="group" aria-label="주문 방향">
                 <button
-                  aria-pressed={leverage === option}
-                  key={option}
-                  onClick={() => setLeverage(option)}
+                  aria-pressed={orderSide === 'BUY'}
+                  onClick={() => setOrderSide('BUY')}
                   type="button"
                 >
-                  {option}x
+                  BUY
                 </button>
-              ))}
-            </div>
+                <button
+                  aria-pressed={orderSide === 'SELL'}
+                  onClick={() => setOrderSide('SELL')}
+                  type="button"
+                >
+                  SELL
+                </button>
+              </div>
 
-            <button
-              className="order-submit"
-              data-side={orderSide}
-              disabled={isOrderDisabled}
-              type="submit"
-            >
-              {isSimulationClosed
-                ? 'Simulation Closed'
-                : orderMutation.isPending
-                  ? 'Submitting'
-                  : `Market ${orderSide}`}
-            </button>
+              <label className="field-label order-field">
+                <span className="field-row">
+                  <span>Margin (%)</span>
+                  <strong>{formatUsd(marginValue)}</strong>
+                </span>
+                <span className="percent-input-wrap">
+                  <input
+                    inputMode="decimal"
+                    max="100"
+                    min="0"
+                    onChange={(event) => handleMarginPercentChange(event.target.value)}
+                    placeholder="1"
+                    step="0.01"
+                    type="number"
+                    value={marginPercentInputValue}
+                  />
+                  <span aria-hidden="true">%</span>
+                </span>
+                <div
+                  className="slider-control"
+                  style={getRangeStyle(marginSliderValue, marginSliderMin, marginSliderMax)}
+                >
+                  <span className="slider-track" aria-hidden="true">
+                    <span className="slider-fill" />
+                    <span className="slider-thumb" />
+                  </span>
+                  <input
+                    aria-label="Margin slider"
+                    aria-valuetext={`${marginPercentInputValue}%`}
+                    className="range-control"
+                    max={marginSliderMax}
+                    min={marginSliderMin}
+                    onChange={(event) => setMargin(event.target.value)}
+                    step="any"
+                    type="range"
+                    value={marginSliderValue}
+                  />
+                </div>
+                <span className="range-meta">
+                  <span>0%</span>
+                  <span>100%</span>
+                </span>
+              </label>
 
-            {orderErrorMessage !== null ? (
-              <p className="error-message" role="alert">
-                {orderErrorMessage}
-              </p>
-            ) : null}
-          </form>
-        </aside>
+              <label className="field-label range-field">
+                <span className="field-row">
+                  <span>Leverage</span>
+                  <strong>{leverage}x</strong>
+                </span>
+                <div
+                  className="slider-control"
+                  style={getRangeStyle(selectedLeverageIndex, 0, leverageOptions.length - 1)}
+                >
+                  <span className="slider-track" aria-hidden="true">
+                    <span className="slider-fill" />
+                    <span className="slider-thumb" />
+                  </span>
+                  <input
+                    aria-label="Leverage slider"
+                    aria-valuetext={`${leverage}x`}
+                    className="range-control"
+                    max={leverageOptions.length - 1}
+                    min="0"
+                    onChange={(event) => setLeverage(leverageOptions[Number(event.target.value)])}
+                    step="1"
+                    type="range"
+                    value={selectedLeverageIndex}
+                  />
+                </div>
+                <span className="leverage-scale">
+                  {leverageOptions.map((option) => (
+                    <span data-selected={option === leverage} key={option}>
+                      {option}x
+                    </span>
+                  ))}
+                </span>
+              </label>
 
-        <TradingDock
-          closeAllErrorMessage={closeAllErrorMessage}
-          isCloseAllDisabled={isCloseAllDisabled}
-          isCloseAllPending={closeAllMutation.isPending}
-          isSimulationClosed={isSimulationClosed}
-          onCloseAll={handleCloseAll}
-          position={currentPosition}
-        />
+              <button
+                className="order-submit"
+                data-side={orderSide}
+                disabled={isOrderDisabled}
+                type="submit"
+              >
+                {orderMutation.isPending ? 'Submitting' : `Market ${orderSide}`}
+              </button>
+
+              {orderErrorMessage !== null ? (
+                <p className="error-message" role="alert">
+                  {orderErrorMessage}
+                </p>
+              ) : null}
+            </form>
+          </aside>
+        ) : null}
+
       </section>
 
       {isFinishConfirmOpen ? (
@@ -583,85 +678,117 @@ function FinishSimulationModal({
   )
 }
 
+interface SimulationResultPanelProps {
+  result: SimulationFinishResponse
+}
+
+function SimulationResultPanel({ result }: SimulationResultPanelProps) {
+  return (
+    <section className="simulation-result-panel">
+      <div className="simulation-result-header">
+        <div>
+          <span className="label">Simulation Result</span>
+          <h3>{result.assetSymbol} Closed</h3>
+        </div>
+        <strong data-tone={getToneFromNumber(result.profitRate)}>
+          {formatPercent(toNullableNumber(result.profitRate))}
+        </strong>
+      </div>
+
+      <dl className="simulation-result-grid">
+        <div>
+          <dt>Initial Asset</dt>
+          <dd>{formatUsd(result.initialAsset)}</dd>
+        </div>
+        <div>
+          <dt>Final Asset</dt>
+          <dd>{formatUsd(result.finalAsset)}</dd>
+        </div>
+        <div data-tone={getToneFromNumber(result.profitRate)}>
+          <dt>Profit Rate</dt>
+          <dd>{formatPercent(toNullableNumber(result.profitRate))}</dd>
+        </div>
+        <div>
+          <dt>Market Range</dt>
+          <dd>
+            {formatDateTime(result.startTime)}
+            <br />
+            {formatDateTime(result.endTime)}
+          </dd>
+        </div>
+        <div>
+          <dt>Closed At</dt>
+          <dd>{formatDateTime(result.closedAt)}</dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
 interface TradingDockProps {
+  activeTab: TradingDockTab
   closeAllErrorMessage: string | null
   isCloseAllDisabled: boolean
   isCloseAllPending: boolean
   isSimulationClosed: boolean
   onCloseAll: () => void
+  onTabChange: (tab: TradingDockTab) => void
+  orders: SimulationTradingOrderResponse[]
   position: SimulationTradingPositionResponse | null
 }
 
 function TradingDock({
+  activeTab,
   closeAllErrorMessage,
   isCloseAllDisabled,
   isCloseAllPending,
   isSimulationClosed,
   onCloseAll,
+  onTabChange,
+  orders,
   position,
 }: TradingDockProps) {
+  const openOrders = orders.filter(isPendingOrder)
+  const orderHistory = orders
+  const tradeHistory = orders.filter(isExecutedOrder)
+  const tabCounts: Record<TradingDockTab, number> = {
+    'open-orders': openOrders.length,
+    'order-history': orderHistory.length,
+    'position-history': 0,
+    positions: position === null ? 0 : 1,
+    'trade-history': tradeHistory.length,
+  }
+
   return (
     <section className="trading-dock terminal-panel">
       <div className="dock-tabs" role="tablist" aria-label="Trading state">
-        <button aria-selected="true" role="tab" type="button">
-          Positions ({position === null ? 0 : 1})
-        </button>
+        {tradingDockTabs.map((tab) => (
+          <button
+            aria-selected={activeTab === tab.id}
+            key={tab.id}
+            onClick={() => onTabChange(tab.id)}
+            role="tab"
+            type="button"
+          >
+            {tab.label}({tabCounts[tab.id]})
+          </button>
+        ))}
       </div>
 
       <div className="dock-table-wrap">
-        <table className="data-table dock-table">
-          <thead>
-            <tr>
-              <th>Side</th>
-              <th>Margin</th>
-              <th>Qty</th>
-              <th>Entry</th>
-              <th>Leverage</th>
-              <th>Unrealized PnL</th>
-              <th>Profit Rate</th>
-              <th>Liquidation</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {position === null ? null : (
-              <tr>
-                <td data-tone={position.side === 'LONG' ? 'positive' : 'negative'}>
-                  {position.side}
-                </td>
-                <td>{formatUsd(position.margin)}</td>
-                <td>{formatNumber(position.quantity, 8)}</td>
-                <td>{formatPrice(position.entryPrice)}</td>
-                <td>{position.leverage}x</td>
-                <td data-tone={getToneFromNumber(position.unrealizedPnl)}>
-                  {formatUsd(position.unrealizedPnl)}
-                </td>
-                <td data-tone={getToneFromNumber(position.profitRate)}>
-                  {formatPercent(toNullableNumber(position.profitRate))}
-                </td>
-                <td>{formatPrice(position.liquidationPrice)}</td>
-                <td>{position.status}</td>
-                <td>
-                  <button
-                    className="dock-close-button"
-                    data-side={position.side}
-                    disabled={isCloseAllDisabled}
-                    onClick={onCloseAll}
-                    type="button"
-                  >
-                    {isSimulationClosed ? 'Closed' : isCloseAllPending ? 'Closing' : 'Close'}
-                  </button>
-                </td>
-              </tr>
-            )}
-            {position === null ? (
-              <tr>
-                <td colSpan={10}>현재 보유 중인 포지션이 없습니다.</td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+        {activeTab === 'positions' ? (
+          <PositionsTable
+            isCloseAllDisabled={isCloseAllDisabled}
+            isCloseAllPending={isCloseAllPending}
+            isSimulationClosed={isSimulationClosed}
+            onCloseAll={onCloseAll}
+            position={position}
+          />
+        ) : null}
+        {activeTab === 'open-orders' ? <OrdersTable emptyMessage="대기 중인 주문이 없습니다." orders={openOrders} /> : null}
+        {activeTab === 'order-history' ? <OrdersTable emptyMessage="주문 기록이 없습니다." orders={orderHistory} /> : null}
+        {activeTab === 'trade-history' ? <OrdersTable emptyMessage="체결 기록이 없습니다." orders={tradeHistory} /> : null}
+        {activeTab === 'position-history' ? <PositionHistoryTable /> : null}
       </div>
       {closeAllErrorMessage !== null ? (
         <p className="error-message dock-error" role="alert">
@@ -672,28 +799,220 @@ function TradingDock({
   )
 }
 
-function mergeCandles(
-  currentCandles: SimulationCandleResponse[],
-  nextCandles: SimulationCandleResponse[],
-): SimulationCandleResponse[] {
-  const candlesBySequence = new Map<number, SimulationCandleResponse>()
+interface PositionsTableProps {
+  isCloseAllDisabled: boolean
+  isCloseAllPending: boolean
+  isSimulationClosed: boolean
+  onCloseAll: () => void
+  position: SimulationTradingPositionResponse | null
+}
 
-  for (const candle of currentCandles) {
-    candlesBySequence.set(candle.sequence, candle)
-  }
-
-  for (const candle of nextCandles) {
-    candlesBySequence.set(candle.sequence, candle)
-  }
-
-  return Array.from(candlesBySequence.values()).sort(
-    (left, right) => left.sequence - right.sequence,
+function PositionsTable({
+  isCloseAllDisabled,
+  isCloseAllPending,
+  isSimulationClosed,
+  onCloseAll,
+  position,
+}: PositionsTableProps) {
+  return (
+    <table className="data-table dock-table dock-position-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Size</th>
+          <th>Entry Price</th>
+          <th>Liq.Price</th>
+          <th>Margin</th>
+          <th>PNL(ROI %)</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {position === null ? null : (
+          <tr>
+            <td>
+              <span className="dock-symbol">BTCUSDT</span>
+              <span className="dock-badge">{position.side}</span>
+              <span className="dock-badge">{position.leverage}x</span>
+            </td>
+            <td data-tone={position.side === 'LONG' ? 'positive' : 'negative'}>
+              {formatNumber(position.quantity, 8)} BTC
+            </td>
+            <td>{formatPrice(position.entryPrice)}</td>
+            <td>{formatPrice(position.liquidationPrice)}</td>
+            <td>{formatUsd(position.margin)}</td>
+            <td data-tone={getToneFromNumber(position.unrealizedPnl)}>
+              {formatUsd(position.unrealizedPnl)}
+              <br />
+              {formatPercent(toNullableNumber(position.profitRate))}
+            </td>
+            <td>{position.status}</td>
+            <td>
+              <button
+                className="dock-close-button"
+                data-side={position.side}
+                disabled={isCloseAllDisabled}
+                onClick={onCloseAll}
+                type="button"
+              >
+                {isSimulationClosed ? 'Closed' : isCloseAllPending ? 'Closing' : 'Close'}
+              </button>
+            </td>
+          </tr>
+        )}
+        {position === null ? (
+          <tr>
+            <td colSpan={8}>현재 보유 중인 포지션이 없습니다.</td>
+          </tr>
+        ) : null}
+      </tbody>
+    </table>
   )
+}
+
+interface OrdersTableProps {
+  emptyMessage: string
+  orders: SimulationTradingOrderResponse[]
+}
+
+function OrdersTable({ emptyMessage, orders }: OrdersTableProps) {
+  return (
+    <table className="data-table dock-table dock-orders-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Side</th>
+          <th>Type</th>
+          <th>Margin</th>
+          <th>Qty</th>
+          <th>Price</th>
+          <th>Leverage</th>
+          <th>Status</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {orders.map((order) => (
+          <tr key={order.orderId}>
+            <td>
+              <span className="dock-symbol">BTCUSDT</span>
+            </td>
+            <td data-tone={order.side === 'BUY' ? 'positive' : 'negative'}>{order.side}</td>
+            <td>{order.orderType}</td>
+            <td>{formatUsd(order.margin)}</td>
+            <td>{formatNumber(order.quantity, 8)} BTC</td>
+            <td>{formatPrice(order.executedPrice)}</td>
+            <td>{order.leverage}x</td>
+            <td>{order.status}</td>
+            <td>{formatDateTime(order.executedAt)}</td>
+          </tr>
+        ))}
+        {orders.length === 0 ? (
+          <tr>
+            <td colSpan={9}>{emptyMessage}</td>
+          </tr>
+        ) : null}
+      </tbody>
+    </table>
+  )
+}
+
+function PositionHistoryTable() {
+  return (
+    <table className="data-table dock-table dock-position-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Side</th>
+          <th>Size</th>
+          <th>Entry Price</th>
+          <th>Exit Price</th>
+          <th>PNL(ROI %)</th>
+          <th>Status</th>
+          <th>Closed At</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td colSpan={8}>포지션 기록이 없습니다.</td>
+        </tr>
+      </tbody>
+    </table>
+  )
+}
+
+function isPendingOrder(order: SimulationTradingOrderResponse): boolean {
+  return order.status.toUpperCase() === 'PENDING'
+}
+
+function isExecutedOrder(order: SimulationTradingOrderResponse): boolean {
+  const status = order.status.toUpperCase()
+  return status === 'EXECUTED' || status === 'FILLED'
+}
+
+function appendCandles(
+  currentCandles: SimulationCandlesResponse | undefined,
+  nextCandles: SimulationCandlesResponse,
+): SimulationCandlesResponse {
+  return {
+    candles: [...(currentCandles?.candles ?? []), ...nextCandles.candles].slice(-candleLimit),
+    timeframe: nextCandles.timeframe,
+  }
 }
 
 function formatPrice(value: number | string | null): string {
   const numericValue = toNullableNumber(value)
   return numericValue === null ? '-' : priceFormatter.format(numericValue)
+}
+
+function getMarginSliderMax(availableBalance: number | null): number {
+  if (availableBalance === null) {
+    return fallbackMarginSliderMax
+  }
+
+  return Math.max(minimumMarginSliderMax, availableBalance)
+}
+
+function getRangeStyle(value: number, min: number, max: number): CSSProperties {
+  if (max <= min) {
+    return { '--range-progress': '0%' } as CSSProperties
+  }
+
+  const progress = ((value - min) / (max - min)) * 100
+  return { '--range-progress': `${clampNumber(progress, 0, 100)}%` } as CSSProperties
+}
+
+function getMarginPercent(value: number, max: number): number {
+  if (max <= 0) {
+    return 0
+  }
+
+  return clampNumber((value / max) * 100, 0, 100)
+}
+
+function formatMarginPercentInput(value: number): string {
+  if (!Number.isFinite(value)) {
+    return ''
+  }
+
+  return trimTrailingZeros(value.toFixed(2))
+}
+
+function formatMarginInput(value: number): string {
+  if (!Number.isFinite(value)) {
+    return ''
+  }
+
+  return trimTrailingZeros(value.toFixed(8))
+}
+
+function trimTrailingZeros(value: string): string {
+  return value.replace(/\.?0+$/, '')
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
 }
 
 function formatUsd(value: number | string | null): string {
