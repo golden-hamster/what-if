@@ -2,6 +2,7 @@ import { request } from './httpClient'
 
 export type SimulationAdvanceCount = 1 | 5 | 20 | 50 | 100
 export type SimulationStatus = 'ACTIVE' | 'CLOSED'
+export type AiSummaryStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
 
 export interface SimulationResponse {
   assetSymbol: string
@@ -104,6 +105,15 @@ export interface SimulationListResponse {
   simulations: SimulationListItemResponse[]
 }
 
+export interface AiSummaryResponse {
+  completedAt: string | null
+  createdAt: string
+  failureReason: string | null
+  simulationId: number
+  status: AiSummaryStatus
+  summary: string | null
+}
+
 export interface SimulationCandlesRequest {
   limit?: number
   timeframe?: string
@@ -112,6 +122,10 @@ export interface SimulationCandlesRequest {
 export const activeSimulationQueryKey = ['simulation', 'me', 'active'] as const
 export const simulationHistoryQueryKey = ['simulation', 'me', 'history'] as const
 export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
+
+export function aiSummaryQueryKey(simulationId: number) {
+  return ['simulation', simulationId, 'ai-summary'] as const
+}
 
 export function mySimulationCandlesQueryKey({
   limit = 100,
@@ -174,6 +188,22 @@ export async function createSimulation(): Promise<SimulationResponse> {
   const response = await request<SimulationResponse>('/api/simulations', {
     method: 'POST',
   })
+
+  return response.data
+}
+
+export async function getAiSummary(simulationId: number): Promise<AiSummaryResponse> {
+  const response = await request<AiSummaryResponse>(`/api/simulations/${simulationId}/ai-summary`)
+  return response.data
+}
+
+export async function generateAiSummary(simulationId: number): Promise<AiSummaryResponse> {
+  const response = await request<AiSummaryResponse>(
+    `/api/simulations/${simulationId}/ai-summary/generate`,
+    {
+      method: 'POST',
+    },
+  )
 
   return response.data
 }

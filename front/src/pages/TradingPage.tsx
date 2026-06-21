@@ -28,6 +28,7 @@ import type {
   SimulationTradingResponse,
 } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
+import { AiSummaryPanel } from '../shared/components/AiSummaryPanel'
 import { UserMenu } from '../shared/components/UserMenu'
 
 const candleLimit = 100
@@ -721,6 +722,8 @@ function SimulationResultPanel({ result }: SimulationResultPanelProps) {
           <dd>{formatDateTime(result.closedAt)}</dd>
         </div>
       </dl>
+
+      <AiSummaryPanel simulationId={result.simulationId} />
     </section>
   )
 }
