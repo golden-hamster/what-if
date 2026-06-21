@@ -200,8 +200,9 @@ function getTradingChartData(candles: SimulationCandleResponse[]): TradingChartD
   const lineData: LineData<Time>[] = []
   const volumeData: HistogramData<Time>[] = []
 
-  for (const candle of candles) {
-    const time = candle.sequence as Time
+  for (let index = 0; index < candles.length; index += 1) {
+    const candle = candles[index]
+    const time = (index + 1) as Time
     const open = toNumber(candle.openPrice)
     const high = toNumber(candle.highPrice)
     const low = toNumber(candle.lowPrice)

@@ -78,13 +78,7 @@ export function AuthPage() {
     <main className="auth-shell">
       <section className="auth-panel" aria-labelledby="auth-title">
         <Link className="brand-block auth-brand" to="/">
-          <span className="brand-mark" aria-hidden="true">
-            WI
-          </span>
-          <div>
-            <p className="eyebrow">What If</p>
-            <h1>그때살걸</h1>
-          </div>
+          <h1>그때살걸</h1>
         </Link>
 
         <div className="segmented-control" role="tablist" aria-label="auth mode">

@@ -76,12 +76,41 @@ export interface SimulationFinishResponse {
   status: SimulationStatus
 }
 
+export interface SimulationStatsSummaryResponse {
+  avgLeverage: number | string
+  liquidationCount: number
+  loseCount: number
+  marketReturn: number | string
+  maxLossAmount: number | string
+  maxProfitAmount: number | string
+  tradeCount: number
+  winCount: number
+}
+
+export interface SimulationListItemResponse {
+  assetSymbol: string
+  closedAt?: string | null
+  endTime?: string | null
+  finalAsset?: number | string | null
+  initialAsset: number | string
+  profitRate?: number | string | null
+  simulationId: number
+  startTime?: string | null
+  stats?: SimulationStatsSummaryResponse | null
+  status: SimulationStatus
+}
+
+export interface SimulationListResponse {
+  simulations: SimulationListItemResponse[]
+}
+
 export interface SimulationCandlesRequest {
   limit?: number
   timeframe?: string
 }
 
 export const activeSimulationQueryKey = ['simulation', 'me', 'active'] as const
+export const simulationHistoryQueryKey = ['simulation', 'me', 'history'] as const
 export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
 
 export function mySimulationCandlesQueryKey({
@@ -93,6 +122,11 @@ export function mySimulationCandlesQueryKey({
 
 export async function getMyActiveSimulation(): Promise<SimulationResponse> {
   const response = await request<SimulationResponse>('/api/simulations/me/active')
+  return response.data
+}
+
+export async function getMySimulations(): Promise<SimulationListResponse> {
+  const response = await request<SimulationListResponse>('/api/simulations/me')
   return response.data
 }
 
