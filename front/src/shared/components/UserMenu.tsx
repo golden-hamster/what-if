@@ -25,7 +25,7 @@ export function UserMenu() {
         <span className="user-menu-name">{displayName}</span>
       </summary>
       <div className="user-menu-panel">
-        <Link to="/simulation">대시보드</Link>
+        <Link to="/dashboard">대시보드</Link>
         <button onClick={handleLogout} type="button">
           로그아웃
         </button>

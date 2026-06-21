@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { AuthPage } from '../pages/AuthPage'
+import { DashboardPage } from '../pages/DashboardPage'
 import { HomePage } from '../pages/HomePage'
 import { SimulationEntryPage } from '../pages/SimulationEntryPage'
 import { TradingPage } from '../pages/TradingPage'
@@ -13,6 +14,14 @@ export const router = createBrowserRouter([
   {
     path: '/auth',
     element: <AuthPage />,
+  },
+  {
+    path: '/dashboard',
+    element: (
+      <RequireAuth>
+        <DashboardPage />
+      </RequireAuth>
+    ),
   },
   {
     path: '/simulation',
