@@ -7,6 +7,7 @@ import {
 } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
 import { useAuth } from '../shared/auth/useAuth'
+import { AiSummaryPanel } from '../shared/components/AiSummaryPanel'
 import { UserMenu } from '../shared/components/UserMenu'
 
 const usdFormatter = new Intl.NumberFormat('en-US', {
@@ -199,6 +200,8 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
           <span>Max Loss {formatUsd(stats.maxLossAmount)}</span>
         </div>
       ) : null}
+
+      {!isActive ? <AiSummaryPanel simulationId={simulation.simulationId} /> : null}
     </article>
   )
 }
