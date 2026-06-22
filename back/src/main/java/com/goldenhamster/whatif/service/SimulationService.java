@@ -332,7 +332,7 @@ public class SimulationService {
             );
         }
 
-        return SimulationCandlesResponse.of(candlesByTimeframe);
+        return SimulationCandlesResponse.of(simulation.getStartTime(), candlesByTimeframe);
     }
 
     private LocalDateTime calculateCandleAvailableTime(Candle candle) {

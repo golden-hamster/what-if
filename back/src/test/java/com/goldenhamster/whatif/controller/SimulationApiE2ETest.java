@@ -303,6 +303,8 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("OK"))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].startSequence").value(0))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].endSequence").value(0))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openPrice").isNumber())
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].highPrice").isNumber())
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].lowPrice").isNumber())
@@ -400,6 +402,8 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.message").value("OK"))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'].length()").value(1))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].startSequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].endSequence").value(1))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openPrice").value(100.00000000))
                 .andExpect(jsonPath("$.data.trading.account.availableBalance").isNumber())
                 .andExpect(jsonPath("$.data.trading.account.lockedBalance").isNumber())
@@ -709,7 +713,8 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.orders[0].executedPrice").value(100.00000000))
                 .andExpect(jsonPath("$.data.orders[0].margin").value(1000.00000000))
                 .andExpect(jsonPath("$.data.orders[0].status").value("EXECUTED"))
-                .andExpect(jsonPath("$.data.orders[0].executedAt").value("2021-01-01T00:01:00"));
+                .andExpect(jsonPath("$.data.orders[0].executedAt").value("2021-01-01T00:01:00"))
+                .andExpect(jsonPath("$.data.orders[0].executedSequence").value(0));
     }
 
     @Test

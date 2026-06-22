@@ -456,6 +456,10 @@ class SimulationServiceIntegrationTest {
         assertThat(oneMinuteCandles).hasSize(5);
         assertThat(oneMinuteCandles).extracting("sequence")
                 .containsExactly(1, 2, 3, 4, 5);
+        assertThat(oneMinuteCandles).extracting("startSequence")
+                .containsExactly(1L, 2L, 3L, 4L, 5L);
+        assertThat(oneMinuteCandles).extracting("endSequence")
+                .containsExactly(1L, 2L, 3L, 4L, 5L);
         assertThat(oneMinuteCandles).extracting("openPrice")
                 .containsExactly(price("100"), price("101"), price("102"), price("103"), price("104"));
         assertThat(response.trading().position()).isNull();
