@@ -3,7 +3,8 @@ import { request } from './httpClient'
 export type SimulationAdvanceCount = 1 | 5 | 20 | 50 | 100
 export type SimulationStatus = 'ACTIVE' | 'CLOSED'
 export type AiSummaryStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
-export type SimulationTimeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '6h' | '1d'
+export const simulationTimeframes = ['1m', '5m', '15m', '30m', '1h', '6h', '1d'] as const
+export type SimulationTimeframe = (typeof simulationTimeframes)[number]
 
 export interface SimulationResponse {
   assetSymbol: string
@@ -25,6 +26,22 @@ export interface SimulationCandleResponse {
 
 export interface SimulationCandlesResponse {
   candlesByTimeframe: Record<SimulationTimeframe, SimulationCandleResponse[]>
+}
+
+export interface SimulationHistoryCandleResponse {
+  closePrice: number | string
+  closeTime: string
+  highPrice: number | string
+  lowPrice: number | string
+  openPrice: number | string
+  openTime: string
+  sequence: number
+  volume: number | string
+}
+
+export interface SimulationHistoryCandlesResponse {
+  candles: SimulationHistoryCandleResponse[]
+  timeframe: SimulationTimeframe
 }
 
 export interface SimulationTradingAccountResponse {
@@ -58,10 +75,59 @@ export interface SimulationTradingOrderResponse {
   status: string
 }
 
+export interface SimulationPositionHistoryResponse {
+  closedAt: string | null
+  entryPrice: number | string
+  exitPrice: number | string | null
+  leverage: number
+  margin: number | string
+  openedAt: string
+  positionId: number
+  profitRate: number | string | null
+  quantity: number | string
+  realizedPnl: number | string | null
+  side: 'LONG' | 'SHORT'
+  status: string
+}
+
+export interface SimulationOrderHistoryResponse {
+  cancelledAt: string | null
+  executedAt: string | null
+  executedPrice: number | string | null
+  leverage: number
+  limitPrice: number | string | null
+  margin: number | string
+  orderId: number
+  orderType: string
+  quantity: number | string
+  side: 'BUY' | 'SELL'
+  status: string
+}
+
+export interface SimulationDetailSimulationResponse {
+  assetSymbol: string
+  closedAt?: string | null
+  endTime?: string | null
+  finalAsset?: number | string | null
+  initialAsset: number | string
+  profitRate?: number | string | null
+  simulationId: number
+  startTime?: string | null
+  status: SimulationStatus
+}
+
+export interface SimulationDetailResponse {
+  orders: SimulationOrderHistoryResponse[]
+  positions: SimulationPositionHistoryResponse[]
+  simulation: SimulationDetailSimulationResponse
+  stats: SimulationStatsSummaryResponse | null
+}
+
 export interface SimulationTradingResponse {
   account: SimulationTradingAccountResponse
   orders: SimulationTradingOrderResponse[]
   position: SimulationTradingPositionResponse | null
+  positionHistory: SimulationPositionHistoryResponse[]
 }
 
 export interface SimulationAdvanceResponse extends SimulationCandlesResponse {
@@ -122,6 +188,14 @@ export const simulationHistoryQueryKey = ['simulation', 'me', 'history'] as cons
 export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
 export const mySimulationCandlesQueryKey = ['simulation', 'me', 'candles'] as const
 
+export function simulationDetailQueryKey(simulationId: number) {
+  return ['simulation', simulationId, 'detail'] as const
+}
+
+export function simulationHistoryCandlesQueryKey(simulationId: number) {
+  return ['simulation', simulationId, 'history-candles'] as const
+}
+
 export function aiSummaryQueryKey(simulationId: number) {
   return ['simulation', simulationId, 'ai-summary'] as const
 }
@@ -144,6 +218,61 @@ export async function getMySimulationCandles(): Promise<SimulationCandlesRespons
 export async function getMySimulationTrading(): Promise<SimulationTradingResponse> {
   const response = await request<SimulationTradingResponse>('/api/simulations/me/trading')
   return response.data
+}
+
+export async function getSimulation(simulationId: number): Promise<SimulationDetailResponse> {
+  const response = await request<SimulationDetailResponse>(`/api/simulations/${simulationId}`)
+  return response.data
+}
+
+export async function getSimulationHistoryCandles(
+  simulationId: number,
+  timeframe: SimulationTimeframe,
+): Promise<SimulationHistoryCandlesResponse> {
+  const response = await request<SimulationHistoryCandlesResponse>(
+    `/api/simulations/${simulationId}/candles?timeframe=${timeframe}`,
+  )
+  return response.data
+}
+
+export async function getSimulationHistoryCandlesByTimeframes(
+  simulationId: number,
+): Promise<SimulationCandlesResponse> {
+  let firstError: unknown = null
+  const entries = await Promise.all(
+    simulationTimeframes.map(async (timeframe) => {
+      try {
+        const response = await getSimulationHistoryCandles(simulationId, timeframe)
+        return [
+          timeframe,
+          response.candles.map((candle) => ({
+            closePrice: candle.closePrice,
+            endSequence: candle.sequence,
+            highPrice: candle.highPrice,
+            lowPrice: candle.lowPrice,
+            openPrice: candle.openPrice,
+            sequence: candle.sequence,
+            startSequence: candle.sequence,
+            volume: candle.volume,
+          })),
+        ] as const
+      } catch (error) {
+        firstError ??= error
+        return [timeframe, []] as const
+      }
+    }),
+  )
+
+  if (entries.every(([, candles]) => candles.length === 0) && firstError !== null) {
+    throw firstError
+  }
+
+  return {
+    candlesByTimeframe: Object.fromEntries(entries) as Record<
+      SimulationTimeframe,
+      SimulationCandleResponse[]
+    >,
+  }
 }
 
 export async function advanceMySimulation(

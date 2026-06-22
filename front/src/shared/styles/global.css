@@ -546,6 +546,17 @@ h2 {
   border: 1px solid #2b3139;
   border-radius: 8px;
   background: #0b0e11;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.simulation-history-card:hover,
+.simulation-history-card:focus-visible {
+  border-color: #fcd535;
+  background: #11151c;
+  outline: none;
 }
 
 .history-card-main {
