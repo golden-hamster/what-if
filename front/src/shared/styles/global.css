@@ -1395,6 +1395,23 @@ dt {
   background-size: 100% 82px, 96px 100%, auto;
 }
 
+.chart-empty-state {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: #929aa5;
+  text-align: center;
+}
+
+.chart-empty-state strong {
+  color: #eaecef;
+}
+
+.chart-empty-state p {
+  margin: 0;
+}
+
 .data-table {
   width: 100%;
   min-width: 680px;

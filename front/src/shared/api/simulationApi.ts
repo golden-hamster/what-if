@@ -3,6 +3,7 @@ import { request } from './httpClient'
 export type SimulationAdvanceCount = 1 | 5 | 20 | 50 | 100
 export type SimulationStatus = 'ACTIVE' | 'CLOSED'
 export type AiSummaryStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
+export type SimulationTimeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '6h' | '1d'
 
 export interface SimulationResponse {
   assetSymbol: string
@@ -21,8 +22,7 @@ export interface SimulationCandleResponse {
 }
 
 export interface SimulationCandlesResponse {
-  candles: SimulationCandleResponse[]
-  timeframe: string
+  candlesByTimeframe: Record<SimulationTimeframe, SimulationCandleResponse[]>
 }
 
 export interface SimulationTradingAccountResponse {
@@ -114,24 +114,13 @@ export interface AiSummaryResponse {
   summary: string | null
 }
 
-export interface SimulationCandlesRequest {
-  limit?: number
-  timeframe?: string
-}
-
 export const activeSimulationQueryKey = ['simulation', 'me', 'active'] as const
 export const simulationHistoryQueryKey = ['simulation', 'me', 'history'] as const
 export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
+export const mySimulationCandlesQueryKey = ['simulation', 'me', 'candles'] as const
 
 export function aiSummaryQueryKey(simulationId: number) {
   return ['simulation', simulationId, 'ai-summary'] as const
-}
-
-export function mySimulationCandlesQueryKey({
-  limit = 100,
-  timeframe = '1m',
-}: SimulationCandlesRequest = {}) {
-  return ['simulation', 'me', 'candles', timeframe, limit] as const
 }
 
 export async function getMyActiveSimulation(): Promise<SimulationResponse> {
@@ -144,19 +133,8 @@ export async function getMySimulations(): Promise<SimulationListResponse> {
   return response.data
 }
 
-export async function getMySimulationCandles({
-  limit = 100,
-  timeframe = '1m',
-}: SimulationCandlesRequest = {}): Promise<SimulationCandlesResponse> {
-  const params = new URLSearchParams({
-    limit: String(limit),
-    timeframe,
-  })
-
-  const response = await request<SimulationCandlesResponse>(
-    `/api/simulations/me/candles?${params.toString()}`,
-  )
-
+export async function getMySimulationCandles(): Promise<SimulationCandlesResponse> {
+  const response = await request<SimulationCandlesResponse>('/api/simulations/me/candles')
   return response.data
 }
 
