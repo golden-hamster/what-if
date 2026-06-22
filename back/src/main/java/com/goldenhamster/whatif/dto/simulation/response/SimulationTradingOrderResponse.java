@@ -6,6 +6,7 @@ import com.goldenhamster.whatif.entity.OrderStatus;
 import com.goldenhamster.whatif.entity.OrderType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 public record SimulationTradingOrderResponse(
         Long orderId,
@@ -18,10 +19,12 @@ public record SimulationTradingOrderResponse(
         BigDecimal margin,
         OrderStatus status,
         LocalDateTime executedAt,
+        Long executedSequence,
         LocalDateTime cancelledAt
 ) {
 
     public static SimulationTradingOrderResponse from(Order order) {
+        LocalDateTime executedAt = order.getExecutedAt();
         return new SimulationTradingOrderResponse(
                 order.getId(),
                 order.getOrderType(),
@@ -32,8 +35,17 @@ public record SimulationTradingOrderResponse(
                 order.getExecutedPrice(),
                 order.getMargin(),
                 order.getStatus(),
-                order.getExecutedAt(),
+                executedAt,
+                calculateExecutedSequence(order, executedAt),
                 order.getCancelledAt()
         );
+    }
+
+    private static Long calculateExecutedSequence(Order order, LocalDateTime executedAt) {
+        if (executedAt == null) {
+            return null;
+        }
+
+        return ChronoUnit.MINUTES.between(order.getSimulation().getStartTime(), executedAt);
     }
 }

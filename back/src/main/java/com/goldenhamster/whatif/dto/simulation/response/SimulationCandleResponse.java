@@ -5,6 +5,8 @@ import java.math.BigDecimal;
 
 public record SimulationCandleResponse(
         int sequence,
+        long startSequence,
+        long endSequence,
         BigDecimal openPrice,
         BigDecimal highPrice,
         BigDecimal lowPrice,
@@ -12,9 +14,11 @@ public record SimulationCandleResponse(
         BigDecimal volume
 ) {
 
-    public static SimulationCandleResponse from(int sequence, Candle candle) {
+    public static SimulationCandleResponse from(int sequence, long startSequence, long endSequence, Candle candle) {
         return new SimulationCandleResponse(
                 sequence,
+                startSequence,
+                endSequence,
                 candle.getOpenPrice(),
                 candle.getHighPrice(),
                 candle.getLowPrice(),
