@@ -39,6 +39,7 @@ const leverageOptions = [1, 2, 5, 10, 20, 50, 100] as const
 const fallbackMarginSliderMax = 100000
 const marginSliderMin = 0
 const minimumMarginSliderMax = 1
+const emptyTradingOrders: SimulationTradingOrderResponse[] = []
 const TradingChart = lazy(() =>
   import('./TradingChart').then((module) => ({ default: module.TradingChart })),
 )
@@ -200,6 +201,7 @@ export function TradingPage() {
     advanceMutation.isPending
   const currentTimeframe = selectedTimeframe
   const currentPosition = tradingState?.position ?? null
+  const tradingOrders = tradingState?.orders ?? emptyTradingOrders
   const marginValue = Number(margin)
   const availableBalanceValue = toNullableNumber(tradingState?.account.availableBalance ?? null)
   const marginSliderMax = getMarginSliderMax(availableBalanceValue)
@@ -455,7 +457,12 @@ export function TradingPage() {
                       />
                     }
                   >
-                    <TradingChart candles={candles} mode={chartMode} />
+                    <TradingChart
+                      candles={candles}
+                      mode={chartMode}
+                      orders={tradingOrders}
+                      position={currentPosition}
+                    />
                   </Suspense>
                 ) : (
                   <div className="candle-chart trading-view-chart chart-empty-state">
@@ -471,7 +478,7 @@ export function TradingPage() {
                   isSimulationClosed={isSimulationClosed}
                   onCloseAll={handleCloseAll}
                   onTabChange={setActiveDockTab}
-                  orders={tradingState?.orders ?? []}
+                  orders={tradingOrders}
                   position={currentPosition}
                 />
                 {finishResult !== null ? <SimulationResultPanel result={finishResult} /> : null}

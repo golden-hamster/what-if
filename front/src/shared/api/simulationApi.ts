@@ -14,10 +14,12 @@ export interface SimulationResponse {
 
 export interface SimulationCandleResponse {
   closePrice: number | string
+  endSequence: number
   highPrice: number | string
   lowPrice: number | string
   openPrice: number | string
   sequence: number
+  startSequence: number
   volume: number | string
 }
 
@@ -46,6 +48,7 @@ export interface SimulationTradingPositionResponse {
 export interface SimulationTradingOrderResponse {
   executedAt: string | null
   executedPrice: number | string | null
+  executedSequence: number | null
   leverage: number
   margin: number | string
   orderId: number
