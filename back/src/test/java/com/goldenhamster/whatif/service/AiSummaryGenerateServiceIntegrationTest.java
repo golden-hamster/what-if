@@ -141,16 +141,20 @@ class AiSummaryGenerateServiceIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        fakeAiReportClient.exception = new AiReportClientException("OpenAI 리포트 생성 요청이 실패했습니다.");
+        fakeAiReportClient.exception = new AiReportClientException(
+                "OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5"
+        );
 
         AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
 
         AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(response.status()).isEqualTo(AiSummaryStatus.FAILED);
         assertThat(response.summary()).isNull();
-        assertThat(response.failureReason()).isEqualTo("OpenAI 리포트 생성 요청이 실패했습니다.");
+        assertThat(response.failureReason())
+                .isEqualTo("OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5");
         assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
-        assertThat(saved.getFailureReason()).isEqualTo("OpenAI 리포트 생성 요청이 실패했습니다.");
+        assertThat(saved.getFailureReason())
+                .isEqualTo("OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5");
         assertThat(fakeAiReportClient.callCount).isEqualTo(1);
     }
 
