@@ -58,15 +58,9 @@ public class SimulationController {
 
     @GetMapping("/me/candles")
     public ResponseEntity<ApiResponse<SimulationCandlesResponse>> getSimulationCandles(
-            @AuthenticationPrincipal AuthUser authUser,
-            @RequestParam(defaultValue = "1m") String timeframe,
-            @RequestParam(defaultValue = "100") int limit
+            @AuthenticationPrincipal AuthUser authUser
     ) {
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(
-                authUser.id(),
-                timeframe,
-                limit
-        );
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(authUser.id());
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

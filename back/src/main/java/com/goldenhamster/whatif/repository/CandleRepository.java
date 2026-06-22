@@ -51,6 +51,23 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             from Candle c
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
+              and c.openTime < :endTime
+              and c.closeTime >= :startTime
+              and c.closeTime < :endTime
+            order by c.openTime asc
+            """)
+    List<Candle> findCompletedCandlesOverlapping(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime
+    );
+
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
             order by c.openTime asc
             limit 1
             """)
