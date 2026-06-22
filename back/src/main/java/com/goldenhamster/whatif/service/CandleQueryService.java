@@ -29,6 +29,34 @@ public class CandleQueryService {
         );
     }
 
+    public List<Candle> findCompletedCandlesBetween(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime startTime,
+            LocalDateTime endTime
+    ) {
+        return candleRepository.findCompletedCandlesBetween(
+                assetSymbol,
+                timeframe,
+                startTime,
+                endTime
+        );
+    }
+
+    public List<Candle> findCompletedCandlesOverlapping(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime startTime,
+            LocalDateTime endTime
+    ) {
+        return candleRepository.findCompletedCandlesOverlapping(
+                assetSymbol,
+                timeframe,
+                startTime,
+                endTime
+        );
+    }
+
     public List<Candle> findRecentCompletedCandlesBefore(
             String assetSymbol,
             String timeframe,

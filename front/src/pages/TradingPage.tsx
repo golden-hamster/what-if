@@ -23,6 +23,7 @@ import type {
   SimulationCandlesResponse,
   SimulationFinishResponse,
   SimulationResponse,
+  SimulationTimeframe,
   SimulationTradingOrderResponse,
   SimulationTradingPositionResponse,
   SimulationTradingResponse,
@@ -31,7 +32,6 @@ import { ApiError } from '../shared/api/httpClient'
 import { AiSummaryPanel } from '../shared/components/AiSummaryPanel'
 import { UserMenu } from '../shared/components/UserMenu'
 
-const candleLimit = 100
 const defaultTimeframe = '1m'
 const timeframeOptions = ['1m', '5m', '15m', '30m', '1h', '6h', '1d'] as const
 const advanceCounts = [1, 5, 20, 50, 100] as const
@@ -44,7 +44,6 @@ const TradingChart = lazy(() =>
 )
 
 type ChartMode = 'candle' | 'line'
-type Timeframe = (typeof timeframeOptions)[number]
 type TradingDockTab = 'open-orders' | 'order-history' | 'position-history' | 'positions' | 'trade-history'
 
 const tradingDockTabs: Array<{ id: TradingDockTab; label: string }> = [
@@ -84,7 +83,7 @@ const usdFormatter = new Intl.NumberFormat('en-US', {
 export function TradingPage() {
   const queryClient = useQueryClient()
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
-  const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>(defaultTimeframe)
+  const [selectedTimeframe, setSelectedTimeframe] = useState<SimulationTimeframe>(defaultTimeframe)
   const [selectedAdvanceCount, setSelectedAdvanceCount] = useState<SimulationAdvanceCount>(1)
   const [leverage, setLeverage] = useState<number>(10)
   const [margin, setMargin] = useState<string>('1000')
@@ -99,8 +98,8 @@ export function TradingPage() {
   })
 
   const candlesQuery = useQuery({
-    queryFn: () => getMySimulationCandles({ limit: candleLimit, timeframe: selectedTimeframe }),
-    queryKey: mySimulationCandlesQueryKey({ limit: candleLimit, timeframe: selectedTimeframe }),
+    queryFn: getMySimulationCandles,
+    queryKey: mySimulationCandlesQueryKey,
     retry: false,
   })
 
@@ -114,14 +113,11 @@ export function TradingPage() {
     mutationFn: advanceMySimulation,
     onSuccess: (response) => {
       queryClient.setQueryData<SimulationCandlesResponse>(
-        mySimulationCandlesQueryKey({ limit: candleLimit, timeframe: response.timeframe }),
-        (currentCandles) => appendCandles(currentCandles, response),
+        mySimulationCandlesQueryKey,
+        {
+          candlesByTimeframe: response.candlesByTimeframe,
+        },
       )
-      if (selectedTimeframe !== response.timeframe) {
-        void queryClient.invalidateQueries({
-          queryKey: mySimulationCandlesQueryKey({ limit: candleLimit, timeframe: selectedTimeframe }),
-        })
-      }
       queryClient.setQueryData<SimulationTradingResponse>(
         mySimulationTradingQueryKey,
         response.trading,
@@ -182,7 +178,11 @@ export function TradingPage() {
   const finishResult = finishMutation.data ?? null
   const isSimulationClosed =
     finishResult?.status === 'CLOSED' || simulationQuery.data?.status === 'CLOSED'
-  const candles = candlesQuery.data?.candles ?? []
+  const candlesByTimeframe = candlesQuery.data?.candlesByTimeframe ?? null
+  const candles = candlesByTimeframe?.[selectedTimeframe] ?? []
+  const hasAnyCandles =
+    candlesByTimeframe !== null &&
+    Object.values(candlesByTimeframe).some((timeframeCandles) => timeframeCandles.length > 0)
   const advanceErrorMessage = getNullableErrorMessage(advanceMutation.error)
   const orderErrorMessage = getNullableErrorMessage(orderMutation.error)
   const closeAllErrorMessage = getNullableErrorMessage(closeAllMutation.error)
@@ -198,7 +198,7 @@ export function TradingPage() {
     candlesQuery.isLoading ||
     candlesQuery.isError ||
     advanceMutation.isPending
-  const currentTimeframe = candlesQuery.data?.timeframe ?? selectedTimeframe
+  const currentTimeframe = selectedTimeframe
   const currentPosition = tradingState?.position ?? null
   const marginValue = Number(margin)
   const availableBalanceValue = toNullableNumber(tradingState?.account.availableBalance ?? null)
@@ -353,14 +353,14 @@ export function TradingPage() {
             </div>
           ) : null}
 
-          {!candlesQuery.isLoading && !candlesQuery.isError && candles.length === 0 ? (
+          {!candlesQuery.isLoading && !candlesQuery.isError && !hasAnyCandles ? (
             <div className="empty-state">
               <strong>표시할 캔들이 없습니다.</strong>
               <p>시뮬레이션 캔들 데이터를 찾지 못했습니다.</p>
             </div>
           ) : null}
 
-          {candles.length > 0 ? (
+          {hasAnyCandles ? (
             <div className="market-workspace">
               <section className="chart-workbench">
                 <div className="chart-toolbar">
@@ -446,16 +446,23 @@ export function TradingPage() {
                   </p>
                 ) : null}
 
-                <Suspense
-                  fallback={
-                    <div
-                      aria-label="차트 로딩 중"
-                      className="candle-chart trading-view-chart chart-loading"
-                    />
-                  }
-                >
-                  <TradingChart candles={candles} mode={chartMode} />
-                </Suspense>
+                {candles.length > 0 ? (
+                  <Suspense
+                    fallback={
+                      <div
+                        aria-label="차트 로딩 중"
+                        className="candle-chart trading-view-chart chart-loading"
+                      />
+                    }
+                  >
+                    <TradingChart candles={candles} mode={chartMode} />
+                  </Suspense>
+                ) : (
+                  <div className="candle-chart trading-view-chart chart-empty-state">
+                    <strong>{selectedTimeframe} 캔들이 아직 없습니다.</strong>
+                    <p>현재 공개된 1분봉 시간 범위 안에 완성된 캔들이 없습니다.</p>
+                  </div>
+                )}
                 <TradingDock
                   activeTab={activeDockTab}
                   closeAllErrorMessage={closeAllErrorMessage}
@@ -952,16 +959,6 @@ function isPendingOrder(order: SimulationTradingOrderResponse): boolean {
 function isExecutedOrder(order: SimulationTradingOrderResponse): boolean {
   const status = order.status.toUpperCase()
   return status === 'EXECUTED' || status === 'FILLED'
-}
-
-function appendCandles(
-  currentCandles: SimulationCandlesResponse | undefined,
-  nextCandles: SimulationCandlesResponse,
-): SimulationCandlesResponse {
-  return {
-    candles: [...(currentCandles?.candles ?? []), ...nextCandles.candles].slice(-candleLimit),
-    timeframe: nextCandles.timeframe,
-  }
 }
 
 function formatPrice(value: number | string | null): string {

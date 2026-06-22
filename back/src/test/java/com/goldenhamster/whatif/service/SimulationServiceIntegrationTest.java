@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationCandleResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
@@ -40,6 +41,7 @@ import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
@@ -344,22 +346,39 @@ class SimulationServiceIntegrationTest {
                 new BigDecimal("100000.00000000")
         ));
 
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId(), "1m", 3);
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
+        List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
 
-        assertThat(response.timeframe()).isEqualTo("1m");
-        assertThat(response.candles()).hasSize(3);
-        assertThat(response.candles()).extracting("sequence")
+        assertThat(response.candlesByTimeframe().keySet())
+                .containsExactly("1m", "5m", "15m", "30m", "1h", "6h", "1d");
+        assertThat(oneMinuteCandles).hasSize(3);
+        assertThat(oneMinuteCandles).extracting("sequence")
                 .containsExactly(1, 2, 3);
-        assertThat(response.candles()).extracting("openPrice")
+        assertThat(oneMinuteCandles).extracting("openPrice")
                 .containsExactly(price("100"), price("101"), price("102"));
+        assertThat(response.candlesByTimeframe().get("5m")).isEmpty();
     }
 
     @Test
-    void 내_simulation의_current_time_이전_완성_candle을_요청한_timeframe으로_조회한다() {
+    void 내_simulation의_공개_시간_범위_안에서_여러_timeframe_candle을_함께_조회한다() {
         User user = createUserWithAccount("user-candles-5m");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, "1m", start, "10");
+        saveCandle(asset, "1m", start.plusMinutes(1), "11");
+        saveCandle(asset, "1m", start.plusMinutes(2), "12");
+        saveCandle(asset, "1m", start.plusMinutes(3), "13");
+        saveCandle(asset, "1m", start.plusMinutes(4), "14");
+        saveCandle(asset, "1m", start.plusMinutes(5), "15");
+        saveCandle(asset, "1m", start.plusMinutes(6), "16");
+        saveCandle(asset, "1m", start.plusMinutes(7), "17");
+        saveCandle(asset, "1m", start.plusMinutes(8), "18");
+        saveCandle(asset, "1m", start.plusMinutes(9), "19");
+        saveCandle(asset, "1m", start.plusMinutes(10), "20");
+        saveCandle(asset, "1m", start.plusMinutes(11), "21");
+        saveCandle(asset, "1m", start.plusMinutes(12), "22");
+        saveCandle(asset, "1m", start.plusMinutes(13), "23");
+        saveCandle(asset, "1m", start.plusMinutes(14), "24");
         saveCandle(asset, "5m", start, "100");
         saveCandle(asset, "5m", start.plusMinutes(5), "105");
         saveCandle(asset, "5m", start.plusMinutes(10), "110");
@@ -371,41 +390,44 @@ class SimulationServiceIntegrationTest {
                 new BigDecimal("100000.00000000")
         ));
 
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId(), "5m", 3);
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
+        List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
+        List<SimulationCandleResponse> fiveMinuteCandles = response.candlesByTimeframe().get("5m");
 
-        assertThat(response.timeframe()).isEqualTo("5m");
-        assertThat(response.candles()).hasSize(3);
-        assertThat(response.candles()).extracting("sequence")
+        assertThat(oneMinuteCandles).hasSize(15);
+        assertThat(fiveMinuteCandles).hasSize(3);
+        assertThat(fiveMinuteCandles).extracting("sequence")
                 .containsExactly(1, 2, 3);
-        assertThat(response.candles()).extracting("openPrice")
+        assertThat(fiveMinuteCandles).extracting("openPrice")
                 .containsExactly(price("100"), price("105"), price("110"));
+        assertThat(fiveMinuteCandles).extracting("openPrice")
+                .doesNotContain(price("115"));
     }
 
     @Test
-    void 지원하지_않는_timeframe이면_candle_조회에_실패한다() {
-        User user = createUserWithAccount("user8");
+    void 상위_timeframe_candle이_공개_시간_범위와_겹치고_완성되었으면_함께_조회한다() {
+        User user = createUserWithAccount("user-candles-1d-overlap");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime dayStart = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime visibleStart = LocalDateTime.of(2021, 1, 1, 22, 20);
+        for (int i = 0; i < 100; i++) {
+            saveCandle(asset, "1m", visibleStart.plusMinutes(i), String.valueOf(100 + i));
+        }
+        saveCandle(asset, "1d", dayStart, "1000");
+        simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                LocalDateTime.of(2021, 1, 2, 0, 0),
+                new BigDecimal("100000.00000000")
+        ));
 
-        assertThatThrownBy(() -> simulationService.getSimulationCandlesByUserId(user.getId(), "2m", 100))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("지원하지 않는 timeframe입니다.");
-    }
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
+        List<SimulationCandleResponse> oneDayCandles = response.candlesByTimeframe().get("1d");
 
-    @Test
-    void limit이_1보다_작으면_candle_조회에_실패한다() {
-        User user = createUserWithAccount("user9");
-
-        assertThatThrownBy(() -> simulationService.getSimulationCandlesByUserId(user.getId(), "1m", 0))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("limit은 1 이상 500 이하로 요청해야 합니다.");
-    }
-
-    @Test
-    void limit이_최대값보다_크면_candle_조회에_실패한다() {
-        User user = createUserWithAccount("user10");
-
-        assertThatThrownBy(() -> simulationService.getSimulationCandlesByUserId(user.getId(), "1m", 501))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("limit은 1 이상 500 이하로 요청해야 합니다.");
+        assertThat(response.candlesByTimeframe().get("1m")).hasSize(100);
+        assertThat(oneDayCandles).hasSize(1);
+        assertThat(oneDayCandles).extracting("openPrice")
+                .containsExactly(price("1000"));
     }
 
     @Test
@@ -426,13 +448,15 @@ class SimulationServiceIntegrationTest {
         ));
 
         SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 5);
+        List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
 
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(5));
-        assertThat(response.timeframe()).isEqualTo("1m");
-        assertThat(response.candles()).hasSize(5);
-        assertThat(response.candles()).extracting("sequence")
+        assertThat(response.candlesByTimeframe().keySet())
+                .containsExactly("1m", "5m", "15m", "30m", "1h", "6h", "1d");
+        assertThat(oneMinuteCandles).hasSize(5);
+        assertThat(oneMinuteCandles).extracting("sequence")
                 .containsExactly(1, 2, 3, 4, 5);
-        assertThat(response.candles()).extracting("openPrice")
+        assertThat(oneMinuteCandles).extracting("openPrice")
                 .containsExactly(price("100"), price("101"), price("102"), price("103"), price("104"));
         assertThat(response.trading().position()).isNull();
     }
@@ -750,7 +774,7 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getStatus()).isEqualTo(PositionStatus.LIQUIDATED);
         assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(4));
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(6));
-        assertThat(response.candles()).hasSize(5);
+        assertThat(response.candlesByTimeframe().get("1m")).hasSize(6);
         assertThat(response.trading().position()).isNull();
     }
 

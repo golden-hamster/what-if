@@ -43,6 +43,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,13 +64,12 @@ public class SimulationService {
 
     private static final String DEFAULT_ASSET_SYMBOL = "BTC";
     private static final String BASE_TIMEFRAME = "1m";
-    private static final Set<String> SUPPORTED_CANDLE_TIMEFRAMES = Set.of(
+    private static final List<String> SUPPORTED_CANDLE_TIMEFRAMES = List.of(
             "1m", "5m", "15m", "30m", "1h", "6h", "1d"
     );
     private static final LocalDateTime MIN_RANDOM_START_TIME = LocalDateTime.of(2020, 1, 1, 0, 0);
     private static final Set<Integer> ALLOWED_ADVANCE_COUNTS = Set.of(1, 5, 20, 50, 100);
-    private static final int MIN_CANDLE_LIMIT = 1;
-    private static final int MAX_CANDLE_LIMIT = 500;
+    private static final int VISIBLE_BASE_CANDLE_LIMIT = 100;
     private static final int RECENT_ORDER_LIMIT = 20;
     private static final long BASE_TIMEFRAME_MINUTES = 1L;
     private static final int MONEY_SCALE = 8;
@@ -114,21 +114,9 @@ public class SimulationService {
         return SimulationDetailResponse.of(simulation, stats, orders, positions);
     }
 
-    public SimulationCandlesResponse getSimulationCandlesByUserId(Long userId, String timeframe, int limit) {
-        validateCandleRequest(timeframe, limit);
-
+    public SimulationCandlesResponse getSimulationCandlesByUserId(Long userId) {
         Simulation simulation = findActiveSimulationByUserId(userId);
-        List<Candle> candles = candleQueryService.findRecentCompletedCandlesBefore(
-                simulation.getAsset().getSymbol(),
-                timeframe,
-                simulation.getCurrentTime(),
-                limit
-        );
-        if (candles.isEmpty()) {
-            throw new CandleDataNotFoundException("시뮬레이션 캔들 데이터가 없습니다.");
-        }
-
-        return SimulationCandlesResponse.of(timeframe, candles);
+        return getVisibleChartCandles(simulation);
     }
 
     public SimulationHistoryCandlesResponse getSimulationCandlesById(
@@ -177,14 +165,11 @@ public class SimulationService {
             throw new CandleDataNotFoundException("진행할 캔들 데이터가 없습니다.");
         }
 
-        int firstSequence = calculateNextSequence(simulation, assetSymbol);
         processOrdersAndLiquidation(simulation, candles);
         simulation.changeCurrentTime(calculateCandleAvailableTime(candles.get(candles.size() - 1)));
 
         return SimulationAdvanceResponse.of(
-                BASE_TIMEFRAME,
-                firstSequence,
-                candles,
+                getVisibleChartCandles(simulation),
                 toTradingResponse(userId, simulation)
         );
     }
@@ -227,15 +212,6 @@ public class SimulationService {
     private void validateActiveSimulationNotExists(Long userId) {
         if (simulationRepository.existsByUserIdAndStatus(userId, SimulationStatus.ACTIVE)) {
             throw new SimulationAlreadyExistsException();
-        }
-    }
-
-    private void validateCandleRequest(String timeframe, int limit) {
-        if (!SUPPORTED_CANDLE_TIMEFRAMES.contains(timeframe)) {
-            throw new BadRequestException("지원하지 않는 timeframe입니다.");
-        }
-        if (limit < MIN_CANDLE_LIMIT || limit > MAX_CANDLE_LIMIT) {
-            throw new BadRequestException("limit은 1 이상 500 이하로 요청해야 합니다.");
         }
     }
 
@@ -324,14 +300,39 @@ public class SimulationService {
         }
     }
 
-    private int calculateNextSequence(Simulation simulation, String assetSymbol) {
-        long exposedCount = candleQueryService.countCompletedCandlesBetween(
+    private SimulationCandlesResponse getVisibleChartCandles(Simulation simulation) {
+        String assetSymbol = simulation.getAsset().getSymbol();
+        List<Candle> baseCandles = candleQueryService.findRecentCompletedCandlesBefore(
                 assetSymbol,
                 BASE_TIMEFRAME,
-                simulation.getStartTime(),
-                simulation.getCurrentTime()
+                simulation.getCurrentTime(),
+                VISIBLE_BASE_CANDLE_LIMIT
         );
-        return Math.toIntExact(exposedCount + 1);
+        if (baseCandles.isEmpty()) {
+            throw new CandleDataNotFoundException("시뮬레이션 캔들 데이터가 없습니다.");
+        }
+
+        LocalDateTime windowStart = baseCandles.get(0).getOpenTime();
+        LocalDateTime windowEnd = simulation.getCurrentTime();
+        Map<String, List<Candle>> candlesByTimeframe = new LinkedHashMap<>();
+        for (String timeframe : SUPPORTED_CANDLE_TIMEFRAMES) {
+            if (BASE_TIMEFRAME.equals(timeframe)) {
+                candlesByTimeframe.put(timeframe, baseCandles);
+                continue;
+            }
+
+            candlesByTimeframe.put(
+                    timeframe,
+                    candleQueryService.findCompletedCandlesOverlapping(
+                            assetSymbol,
+                            timeframe,
+                            windowStart,
+                            windowEnd
+                    )
+            );
+        }
+
+        return SimulationCandlesResponse.of(candlesByTimeframe);
     }
 
     private LocalDateTime calculateCandleAvailableTime(Candle candle) {

@@ -302,21 +302,26 @@ class SimulationApiE2ETest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("OK"))
-                .andExpect(jsonPath("$.data.timeframe").value("1m"))
-                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
-                .andExpect(jsonPath("$.data.candles[0].openPrice").isNumber())
-                .andExpect(jsonPath("$.data.candles[0].highPrice").isNumber())
-                .andExpect(jsonPath("$.data.candles[0].lowPrice").isNumber())
-                .andExpect(jsonPath("$.data.candles[0].closePrice").isNumber())
-                .andExpect(jsonPath("$.data.candles[0].volume").isNumber())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openPrice").isNumber())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].highPrice").isNumber())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].lowPrice").isNumber())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].closePrice").isNumber())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].volume").isNumber())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['5m']").isArray())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['15m']").isArray())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['30m']").isArray())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1h']").isArray())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['6h']").isArray())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1d']").isArray())
                 .andExpect(jsonPath("$.data.startTime").doesNotExist())
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist())
-                .andExpect(jsonPath("$.data.candles[0].openTime").doesNotExist())
-                .andExpect(jsonPath("$.data.candles[0].closeTime").doesNotExist());
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openTime").doesNotExist())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].closeTime").doesNotExist());
     }
 
     @Test
-    void 내_simulation_candle은_요청한_timeframe으로_조회한다() throws Exception {
+    void 내_simulation_candle은_공개_시간_범위_안에서_여러_timeframe으로_조회한다() throws Exception {
         String username = uniqueUsername();
         String token = signupAndExtractToken(username, "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -328,47 +333,17 @@ class SimulationApiE2ETest {
         createSimulation(username, asset, start.plusMinutes(15));
 
         mockMvc.perform(get("/api/simulations/me/candles")
-                        .queryParam("timeframe", "5m")
-                        .queryParam("limit", "3")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("OK"))
-                .andExpect(jsonPath("$.data.timeframe").value("5m"))
-                .andExpect(jsonPath("$.data.candles.length()").value(3))
-                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
-                .andExpect(jsonPath("$.data.candles[0].openPrice").value(100.00000000))
-                .andExpect(jsonPath("$.data.candles[1].openPrice").value(105.00000000))
-                .andExpect(jsonPath("$.data.candles[2].openPrice").value(110.00000000));
-    }
-
-    @Test
-    void 지원하지_않는_timeframe이면_simulation_candle_조회는_400을_응답한다() throws Exception {
-        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
-
-        mockMvc.perform(get("/api/simulations/me/candles")
-                        .queryParam("timeframe", "2m")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("지원하지 않는 timeframe입니다."))
-                .andExpect(jsonPath("$.data").value(nullValue()));
-    }
-
-    @Test
-    void limit이_1보다_작으면_simulation_candle_조회는_400을_응답한다() throws Exception {
-        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
-
-        mockMvc.perform(get("/api/simulations/me/candles")
-                        .queryParam("limit", "0")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("limit은 1 이상 500 이하로 요청해야 합니다."))
-                .andExpect(jsonPath("$.data").value(nullValue()));
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'].length()").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['5m'].length()").value(3))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['5m'][0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['5m'][0].openPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['5m'][1].openPrice").value(105.00000000))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['5m'][2].openPrice").value(110.00000000));
     }
 
     @Test
@@ -423,10 +398,9 @@ class SimulationApiE2ETest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("OK"))
-                .andExpect(jsonPath("$.data.timeframe").value("1m"))
-                .andExpect(jsonPath("$.data.candles.length()").value(1))
-                .andExpect(jsonPath("$.data.candles[0].sequence").value(1))
-                .andExpect(jsonPath("$.data.candles[0].openPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'].length()").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openPrice").value(100.00000000))
                 .andExpect(jsonPath("$.data.trading.account.availableBalance").isNumber())
                 .andExpect(jsonPath("$.data.trading.account.lockedBalance").isNumber())
                 .andExpect(jsonPath("$.data.trading.position").value(nullValue()))
