@@ -76,6 +76,7 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
         vertLine: {
           color: 'rgba(234, 236, 239, 0.22)',
           labelBackgroundColor: chartColors.background,
+          labelVisible: false,
         },
       },
       grid: {

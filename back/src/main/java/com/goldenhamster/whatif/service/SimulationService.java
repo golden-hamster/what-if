@@ -350,8 +350,9 @@ public class SimulationService {
                 simulation.getId(),
                 PageRequest.of(0, RECENT_ORDER_LIMIT)
         );
+        List<Position> positionHistory = positionRepository.findCompletedPositionsBySimulationId(simulation.getId());
 
-        return SimulationTradingResponse.of(account, position, orders);
+        return SimulationTradingResponse.of(account, position, orders, positionHistory);
     }
 
     private Simulation saveSimulation(User user, Asset asset, LocalDateTime startTime, BigDecimal initialAsset) {

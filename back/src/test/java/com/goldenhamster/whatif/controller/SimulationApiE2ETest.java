@@ -718,6 +718,31 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void closeAll로_종료한_position은_simulation_trading_상태의_position_history로_조회된다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime firstOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, firstOpenTime, "100.00000000");
+        saveCandle(asset, firstOpenTime.plusMinutes(1), "110.00000000");
+        createSimulation(token);
+        createMarketOrder(token, "BUY", "1000.00000000", 10);
+        closeAllPosition(token);
+
+        mockMvc.perform(get("/api/simulations/me/trading")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.position").value(nullValue()))
+                .andExpect(jsonPath("$.data.positionHistory.length()").value(1))
+                .andExpect(jsonPath("$.data.positionHistory[0].side").value("LONG"))
+                .andExpect(jsonPath("$.data.positionHistory[0].status").value("CLOSED"))
+                .andExpect(jsonPath("$.data.positionHistory[0].entryPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.positionHistory[0].exitPrice").value(100.00000000))
+                .andExpect(jsonPath("$.data.positionHistory[0].closedAt").value("2021-01-01T00:01:00"));
+    }
+
+    @Test
     void 완료된_ai_summary를_조회한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -916,6 +941,13 @@ class SimulationApiE2ETest {
                                   "leverage": %d
                                 }
                                 """.formatted(side, margin, leverage)))
+                .andExpect(status().isCreated());
+    }
+
+    private void closeAllPosition(String token) throws Exception {
+        mockMvc.perform(post("/api/orders/market/close-all")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
     }
 

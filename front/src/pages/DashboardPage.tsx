@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import type { KeyboardEvent, MouseEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   getMySimulations,
   simulationHistoryQueryKey,
@@ -149,11 +150,39 @@ interface SimulationHistoryCardProps {
 }
 
 function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
+  const navigate = useNavigate()
   const isActive = simulation.status === 'ACTIVE'
   const stats = simulation.stats
+  const tradePath = `/trade/${simulation.simulationId}`
+
+  function handleCardClick(event: MouseEvent<HTMLElement>) {
+    if (isInteractiveElement(event.target)) {
+      return
+    }
+
+    navigate(tradePath)
+  }
+
+  function handleCardKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget) {
+      return
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      navigate(tradePath)
+    }
+  }
 
   return (
-    <article className="simulation-history-card">
+    <article
+      aria-label={`${simulation.assetSymbol} Simulation #${simulation.simulationId} ${isActive ? '진행 화면으로 이동' : '결과 화면으로 이동'}`}
+      className="simulation-history-card"
+      onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
+      role="link"
+      tabIndex={0}
+    >
       <div className="history-card-main">
         <div>
           <span className="history-status" data-status={simulation.status}>
@@ -168,14 +197,10 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
         </div>
 
         {isActive ? (
-          <Link className="primary-action history-action" to={`/trade/${simulation.simulationId}`}>
+          <Link className="primary-action history-action" to={tradePath}>
             계속 진행
           </Link>
-        ) : (
-          <button className="ghost-button history-action" disabled type="button">
-            상세 준비 중
-          </button>
-        )}
+        ) : null}
       </div>
 
       <dl className="history-metrics">
@@ -203,6 +228,13 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
 
       {!isActive ? <AiSummaryPanel simulationId={simulation.simulationId} /> : null}
     </article>
+  )
+}
+
+function isInteractiveElement(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest('a, button, input, select, textarea, summary, [role="button"]') !== null
   )
 }
 

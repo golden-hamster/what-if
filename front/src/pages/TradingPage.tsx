@@ -1,6 +1,6 @@
 import { lazy, Suspense, type CSSProperties, type FormEvent, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import {
   closeAllMarketPosition,
   createMarketOrder,
@@ -11,17 +11,23 @@ import {
   activeSimulationQueryKey,
   advanceMySimulation,
   finishMySimulation,
-  getMyActiveSimulation,
   getMySimulationCandles,
   getMySimulationTrading,
+  getSimulation,
+  getSimulationHistoryCandlesByTimeframes,
   mySimulationCandlesQueryKey,
   mySimulationTradingQueryKey,
+  simulationDetailQueryKey,
+  simulationHistoryCandlesQueryKey,
+  simulationTimeframes,
 } from '../shared/api/simulationApi'
 import type {
   SimulationAdvanceCount,
   SimulationAdvanceResponse,
   SimulationCandlesResponse,
+  SimulationDetailResponse,
   SimulationFinishResponse,
+  SimulationPositionHistoryResponse,
   SimulationResponse,
   SimulationTimeframe,
   SimulationTradingOrderResponse,
@@ -33,27 +39,32 @@ import { AiSummaryPanel } from '../shared/components/AiSummaryPanel'
 import { UserMenu } from '../shared/components/UserMenu'
 
 const defaultTimeframe = '1m'
-const timeframeOptions = ['1m', '5m', '15m', '30m', '1h', '6h', '1d'] as const
+const timeframeOptions = simulationTimeframes
 const advanceCounts = [1, 5, 20, 50, 100] as const
 const leverageOptions = [1, 2, 5, 10, 20, 50, 100] as const
 const fallbackMarginSliderMax = 100000
 const marginSliderMin = 0
 const minimumMarginSliderMax = 1
 const emptyTradingOrders: SimulationTradingOrderResponse[] = []
+const emptyPositionHistory: SimulationPositionHistoryResponse[] = []
 const TradingChart = lazy(() =>
   import('./TradingChart').then((module) => ({ default: module.TradingChart })),
 )
 
 type ChartMode = 'candle' | 'line'
 type TradingDockTab = 'open-orders' | 'order-history' | 'position-history' | 'positions' | 'trade-history'
+type TradingDockTabItem = { id: TradingDockTab; label: string }
 
-const tradingDockTabs: Array<{ id: TradingDockTab; label: string }> = [
+const tradingDockTabs: TradingDockTabItem[] = [
   { id: 'positions', label: 'Positions' },
   { id: 'open-orders', label: 'Open Orders' },
   { id: 'order-history', label: 'Order History' },
   { id: 'trade-history', label: 'Trade History' },
   { id: 'position-history', label: 'Position History' },
 ]
+const resultTradingDockTabs = tradingDockTabs.filter(
+  (tab) => tab.id !== 'positions' && tab.id !== 'open-orders',
+)
 
 const priceFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
@@ -83,6 +94,8 @@ const usdFormatter = new Intl.NumberFormat('en-US', {
 
 export function TradingPage() {
   const queryClient = useQueryClient()
+  const { simulationId } = useParams()
+  const routeSimulationId = parseSimulationId(simulationId)
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
   const [selectedTimeframe, setSelectedTimeframe] = useState<SimulationTimeframe>(defaultTimeframe)
   const [selectedAdvanceCount, setSelectedAdvanceCount] = useState<SimulationAdvanceCount>(1)
@@ -92,19 +105,38 @@ export function TradingPage() {
   const [activeDockTab, setActiveDockTab] = useState<TradingDockTab>('positions')
   const [isFinishConfirmOpen, setIsFinishConfirmOpen] = useState(false)
 
-  const simulationQuery = useQuery({
-    queryFn: getMyActiveSimulation,
-    queryKey: activeSimulationQueryKey,
+  const simulationDetailQuery = useQuery({
+    enabled: routeSimulationId !== null,
+    queryFn: () => getSimulation(routeSimulationId ?? 0),
+    queryKey:
+      routeSimulationId === null
+        ? ['simulation', 'invalid-detail']
+        : simulationDetailQueryKey(routeSimulationId),
     retry: false,
   })
 
-  const candlesQuery = useQuery({
+  const isHistorySimulation = simulationDetailQuery.data?.simulation.status === 'CLOSED'
+  const isActiveSimulation = simulationDetailQuery.data?.simulation.status === 'ACTIVE'
+
+  const activeCandlesQuery = useQuery({
+    enabled: isActiveSimulation,
     queryFn: getMySimulationCandles,
     queryKey: mySimulationCandlesQueryKey,
     retry: false,
   })
 
-  const tradingQuery = useQuery({
+  const historyCandlesQuery = useQuery({
+    enabled: routeSimulationId !== null && isHistorySimulation,
+    queryFn: () => getSimulationHistoryCandlesByTimeframes(routeSimulationId ?? 0),
+    queryKey:
+      routeSimulationId === null
+        ? ['simulation', 'invalid-history-candles']
+        : simulationHistoryCandlesQueryKey(routeSimulationId),
+    retry: false,
+  })
+
+  const activeTradingQuery = useQuery({
+    enabled: isActiveSimulation,
     queryFn: getMySimulationTrading,
     queryKey: mySimulationTradingQueryKey,
     retry: false,
@@ -176,10 +208,29 @@ export function TradingPage() {
     },
   })
 
-  const finishResult = finishMutation.data ?? null
-  const isSimulationClosed =
-    finishResult?.status === 'CLOSED' || simulationQuery.data?.status === 'CLOSED'
-  const candlesByTimeframe = candlesQuery.data?.candlesByTimeframe ?? null
+  const historyTradingState =
+    isHistorySimulation && simulationDetailQuery.data !== undefined
+      ? toTradingResponseFromDetail(simulationDetailQuery.data)
+      : undefined
+  const historyFinishResult =
+    isHistorySimulation && simulationDetailQuery.data !== undefined
+      ? toFinishResponseFromDetail(simulationDetailQuery.data)
+      : null
+  const finishResult = finishMutation.data ?? historyFinishResult
+  const isSimulationClosed = finishResult?.status === 'CLOSED'
+  const visibleDockTabs = isSimulationClosed ? resultTradingDockTabs : tradingDockTabs
+  const visibleDockTab = getVisibleDockTab(activeDockTab, visibleDockTabs)
+  const candlesData = isHistorySimulation ? historyCandlesQuery.data : activeCandlesQuery.data
+  const isCandlesLoading =
+    simulationDetailQuery.isLoading ||
+    (isHistorySimulation ? historyCandlesQuery.isLoading : activeCandlesQuery.isLoading)
+  const isCandlesError =
+    simulationDetailQuery.isError ||
+    (isHistorySimulation ? historyCandlesQuery.isError : activeCandlesQuery.isError)
+  const candlesError =
+    simulationDetailQuery.error ??
+    (isHistorySimulation ? historyCandlesQuery.error : activeCandlesQuery.error)
+  const candlesByTimeframe = candlesData?.candlesByTimeframe ?? null
   const candles = candlesByTimeframe?.[selectedTimeframe] ?? []
   const hasAnyCandles =
     candlesByTimeframe !== null &&
@@ -188,7 +239,15 @@ export function TradingPage() {
   const orderErrorMessage = getNullableErrorMessage(orderMutation.error)
   const closeAllErrorMessage = getNullableErrorMessage(closeAllMutation.error)
   const finishErrorMessage = getNullableErrorMessage(finishMutation.error)
-  const tradingState = tradingQuery.data
+  const tradingState = isHistorySimulation ? historyTradingState : activeTradingQuery.data
+  const isTradingLoading =
+    simulationDetailQuery.isLoading ||
+    (!isHistorySimulation && activeTradingQuery.isLoading)
+  const isTradingError =
+    simulationDetailQuery.isError ||
+    (!isHistorySimulation && activeTradingQuery.isError)
+  const isTradingFetching = !isHistorySimulation && activeTradingQuery.isFetching
+  const tradingError = simulationDetailQuery.error ?? activeTradingQuery.error
   const accountAvailableBalance =
     finishResult?.finalAsset ?? tradingState?.account.availableBalance ?? null
   const accountLockedBalance =
@@ -196,12 +255,13 @@ export function TradingPage() {
   const hasAccountSummary = accountAvailableBalance !== null && accountLockedBalance !== null
   const isAdvanceDisabled =
     isSimulationClosed ||
-    candlesQuery.isLoading ||
-    candlesQuery.isError ||
+    isCandlesLoading ||
+    isCandlesError ||
     advanceMutation.isPending
   const currentTimeframe = selectedTimeframe
   const currentPosition = tradingState?.position ?? null
   const tradingOrders = tradingState?.orders ?? emptyTradingOrders
+  const positionHistory = tradingState?.positionHistory ?? emptyPositionHistory
   const marginValue = Number(margin)
   const availableBalanceValue = toNullableNumber(tradingState?.account.availableBalance ?? null)
   const marginSliderMax = getMarginSliderMax(availableBalanceValue)
@@ -217,8 +277,8 @@ export function TradingPage() {
   const isOrderDisabled =
     isSimulationClosed ||
     orderMutation.isPending ||
-    tradingQuery.isLoading ||
-    tradingQuery.isError ||
+    isTradingLoading ||
+    isTradingError ||
     !Number.isFinite(marginValue) ||
     marginValue <= 0
   const isCloseAllDisabled =
@@ -226,13 +286,13 @@ export function TradingPage() {
     currentPosition === null ||
     closeAllMutation.isPending ||
     orderMutation.isPending ||
-    tradingQuery.isFetching ||
-    tradingQuery.isError
+    isTradingFetching ||
+    isTradingError
   const isFinishDisabled =
     isSimulationClosed ||
     finishMutation.isPending ||
-    simulationQuery.isLoading ||
-    simulationQuery.isError
+    simulationDetailQuery.isLoading ||
+    simulationDetailQuery.isError
 
   function handleAdvance() {
     if (isAdvanceDisabled) {
@@ -333,7 +393,7 @@ export function TradingPage() {
             </button>
           </div>
 
-          {candlesQuery.isLoading ? <p className="status-message">캔들 조회 중</p> : null}
+          {isCandlesLoading ? <p className="status-message">캔들 조회 중</p> : null}
 
           {finishErrorMessage !== null ? (
             <p className="error-message" role="alert">
@@ -341,13 +401,17 @@ export function TradingPage() {
             </p>
           ) : null}
 
-          {candlesQuery.isError ? (
+          {isCandlesError ? (
             <div className="feedback-panel" role="alert">
               <strong>캔들 데이터를 불러오지 못했습니다.</strong>
-              <p>{getErrorMessage(candlesQuery.error)}</p>
+              <p>{getErrorMessage(candlesError)}</p>
               <button
                 className="secondary-action"
-                onClick={() => void candlesQuery.refetch()}
+                onClick={() =>
+                  void (isHistorySimulation
+                    ? historyCandlesQuery.refetch()
+                    : activeCandlesQuery.refetch())
+                }
                 type="button"
               >
                 다시 시도
@@ -355,7 +419,7 @@ export function TradingPage() {
             </div>
           ) : null}
 
-          {!candlesQuery.isLoading && !candlesQuery.isError && !hasAnyCandles ? (
+          {!isCandlesLoading && !isCandlesError && !hasAnyCandles ? (
             <div className="empty-state">
               <strong>표시할 캔들이 없습니다.</strong>
               <p>시뮬레이션 캔들 데이터를 찾지 못했습니다.</p>
@@ -471,7 +535,7 @@ export function TradingPage() {
                   </div>
                 )}
                 <TradingDock
-                  activeTab={activeDockTab}
+                  activeTab={visibleDockTab}
                   closeAllErrorMessage={closeAllErrorMessage}
                   isCloseAllDisabled={isCloseAllDisabled}
                   isCloseAllPending={closeAllMutation.isPending}
@@ -480,6 +544,8 @@ export function TradingPage() {
                   onTabChange={setActiveDockTab}
                   orders={tradingOrders}
                   position={currentPosition}
+                  positionHistory={positionHistory}
+                  tabs={visibleDockTabs}
                 />
                 {finishResult !== null ? <SimulationResultPanel result={finishResult} /> : null}
               </section>
@@ -490,12 +556,12 @@ export function TradingPage() {
         {!isSimulationClosed ? (
           <aside className="detail-panel trading-side-panel terminal-panel order-terminal-panel">
             <section className="side-section">
-              {tradingQuery.isLoading ? <p className="status-message">거래 상태 조회 중</p> : null}
+              {isTradingLoading ? <p className="status-message">거래 상태 조회 중</p> : null}
 
-              {tradingQuery.isError ? (
+              {isTradingError ? (
                 <div className="feedback-panel compact-feedback" role="alert">
                   <strong>거래 상태를 불러오지 못했습니다.</strong>
-                  <p>{getErrorMessage(tradingQuery.error)}</p>
+                  <p>{getErrorMessage(tradingError)}</p>
                 </div>
               ) : null}
 
@@ -752,6 +818,8 @@ interface TradingDockProps {
   onTabChange: (tab: TradingDockTab) => void
   orders: SimulationTradingOrderResponse[]
   position: SimulationTradingPositionResponse | null
+  positionHistory: SimulationPositionHistoryResponse[]
+  tabs: TradingDockTabItem[]
 }
 
 function TradingDock({
@@ -764,6 +832,8 @@ function TradingDock({
   onTabChange,
   orders,
   position,
+  positionHistory,
+  tabs,
 }: TradingDockProps) {
   const openOrders = orders.filter(isPendingOrder)
   const orderHistory = orders
@@ -771,7 +841,7 @@ function TradingDock({
   const tabCounts: Record<TradingDockTab, number> = {
     'open-orders': openOrders.length,
     'order-history': orderHistory.length,
-    'position-history': 0,
+    'position-history': positionHistory.length,
     positions: position === null ? 0 : 1,
     'trade-history': tradeHistory.length,
   }
@@ -779,7 +849,7 @@ function TradingDock({
   return (
     <section className="trading-dock terminal-panel">
       <div className="dock-tabs" role="tablist" aria-label="Trading state">
-        {tradingDockTabs.map((tab) => (
+        {tabs.map((tab) => (
           <button
             aria-selected={activeTab === tab.id}
             key={tab.id}
@@ -805,7 +875,7 @@ function TradingDock({
         {activeTab === 'open-orders' ? <OrdersTable emptyMessage="대기 중인 주문이 없습니다." orders={openOrders} /> : null}
         {activeTab === 'order-history' ? <OrdersTable emptyMessage="주문 기록이 없습니다." orders={orderHistory} /> : null}
         {activeTab === 'trade-history' ? <OrdersTable emptyMessage="체결 기록이 없습니다." orders={tradeHistory} /> : null}
-        {activeTab === 'position-history' ? <PositionHistoryTable /> : null}
+        {activeTab === 'position-history' ? <PositionHistoryTable positions={positionHistory} /> : null}
       </div>
       {closeAllErrorMessage !== null ? (
         <p className="error-message dock-error" role="alert">
@@ -935,7 +1005,11 @@ function OrdersTable({ emptyMessage, orders }: OrdersTableProps) {
   )
 }
 
-function PositionHistoryTable() {
+interface PositionHistoryTableProps {
+  positions: SimulationPositionHistoryResponse[]
+}
+
+function PositionHistoryTable({ positions }: PositionHistoryTableProps) {
   return (
     <table className="data-table dock-table dock-position-table">
       <thead>
@@ -951,9 +1025,29 @@ function PositionHistoryTable() {
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <td colSpan={8}>포지션 기록이 없습니다.</td>
-        </tr>
+        {positions.map((position) => (
+          <tr key={position.positionId}>
+            <td>
+              <span className="dock-symbol">BTCUSDT</span>
+            </td>
+            <td data-tone={position.side === 'LONG' ? 'positive' : 'negative'}>{position.side}</td>
+            <td>{formatNumber(position.quantity, 8)} BTC</td>
+            <td>{formatPrice(position.entryPrice)}</td>
+            <td>{formatPrice(position.exitPrice)}</td>
+            <td data-tone={getToneFromNumber(position.realizedPnl)}>
+              {formatUsd(position.realizedPnl)}
+              <br />
+              {formatPercent(toNullableNumber(position.profitRate))}
+            </td>
+            <td>{position.status}</td>
+            <td>{formatDateTime(position.closedAt)}</td>
+          </tr>
+        ))}
+        {positions.length === 0 ? (
+          <tr>
+            <td colSpan={8}>포지션 기록이 없습니다.</td>
+          </tr>
+        ) : null}
       </tbody>
     </table>
   )
@@ -966,6 +1060,69 @@ function isPendingOrder(order: SimulationTradingOrderResponse): boolean {
 function isExecutedOrder(order: SimulationTradingOrderResponse): boolean {
   const status = order.status.toUpperCase()
   return status === 'EXECUTED' || status === 'FILLED'
+}
+
+function getVisibleDockTab(activeTab: TradingDockTab, tabs: TradingDockTabItem[]): TradingDockTab {
+  return tabs.find((tab) => tab.id === activeTab)?.id ?? 'order-history'
+}
+
+function parseSimulationId(value: string | undefined): number | null {
+  if (value === undefined) {
+    return null
+  }
+
+  const parsedValue = Number(value)
+  return Number.isInteger(parsedValue) && parsedValue > 0 ? parsedValue : null
+}
+
+function toTradingResponseFromDetail(detail: SimulationDetailResponse): SimulationTradingResponse {
+  return {
+    account: {
+      availableBalance: detail.simulation.finalAsset ?? detail.simulation.initialAsset,
+      lockedBalance: 0,
+    },
+    orders: detail.orders.map((order) => ({
+      executedAt: order.executedAt,
+      executedPrice: order.executedPrice,
+      executedSequence: null,
+      leverage: order.leverage,
+      margin: order.margin,
+      orderId: order.orderId,
+      orderType: order.orderType,
+      quantity: order.quantity,
+      side: order.side,
+      status: order.status,
+    })),
+    position: null,
+    positionHistory: detail.positions,
+  }
+}
+
+function toFinishResponseFromDetail(detail: SimulationDetailResponse): SimulationFinishResponse | null {
+  const { simulation } = detail
+
+  if (
+    simulation.status !== 'CLOSED' ||
+    simulation.closedAt == null ||
+    simulation.endTime == null ||
+    simulation.finalAsset == null ||
+    simulation.profitRate == null ||
+    simulation.startTime == null
+  ) {
+    return null
+  }
+
+  return {
+    assetSymbol: simulation.assetSymbol,
+    closedAt: simulation.closedAt,
+    endTime: simulation.endTime,
+    finalAsset: simulation.finalAsset,
+    initialAsset: simulation.initialAsset,
+    profitRate: simulation.profitRate,
+    simulationId: simulation.simulationId,
+    startTime: simulation.startTime,
+    status: simulation.status,
+  }
 }
 
 function formatPrice(value: number | string | null): string {
