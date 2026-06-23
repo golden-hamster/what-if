@@ -9,8 +9,10 @@ import com.goldenhamster.whatif.exception.AiReportPromptBuildException;
 import com.goldenhamster.whatif.exception.SimulationStatsNotFoundException;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AiSummaryGenerateService {
@@ -36,6 +38,12 @@ public class AiSummaryGenerateService {
                     LocalDateTime.now()
             );
         } catch (AiReportClientException | AiReportPromptBuildException | SimulationStatsNotFoundException exception) {
+            log.warn(
+                    "AI summary generation failed. simulationId={}, aiSummaryId={}",
+                    simulationId,
+                    preparation.aiSummaryId(),
+                    exception
+            );
             return aiSummaryStateService.failGeneration(preparation.aiSummaryId(), exception.getMessage());
         }
     }

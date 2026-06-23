@@ -9,7 +9,7 @@ record OpenAiRequest(
         @JsonProperty("store") boolean store
 ) {
 
-    static OpenAiRequest of(String model, String instructions, String input) {
-        return new OpenAiRequest(model, instructions, input, false);
+    static OpenAiRequest of(String model, String instructions, String input, boolean store) {
+        return new OpenAiRequest(model, instructions, input, store);
     }
 }
