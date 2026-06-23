@@ -22,5 +22,6 @@ openai:
   base-url: http://localhost
   api-key: test-openai-api-key
   model: test-model
+  store: true
   connect-timeout: 1s
   read-timeout: 1s

@@ -44,7 +44,8 @@ class OpenAiReportClientTest {
                 new OpenAiProperties(
                         "https://api.openai.com",
                         "test-openai-api-key",
-                        "gpt-5.5",
+                        "gpt-5-mini",
+                        true,
                         Duration.ofSeconds(1),
                         Duration.ofSeconds(1)
                 )
@@ -60,10 +61,10 @@ class OpenAiReportClientTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().json("""
                         {
-                          "model": "gpt-5.5",
+                          "model": "gpt-5-mini",
                           "instructions": "instructions",
                           "input": "input",
-                          "store": false
+                          "store": true
                         }
                         """))
                 .andRespond(withSuccess("""

@@ -31,7 +31,12 @@ public class OpenAiReportClient implements AiReportClient {
             OpenAiResponse response = openAiRestClient.post()
                     .uri(RESPONSES_PATH)
                     .accept(MediaType.APPLICATION_JSON)
-                    .body(OpenAiRequest.of(properties.model(), prompt.instructions(), prompt.input()))
+                    .body(OpenAiRequest.of(
+                            properties.model(),
+                            prompt.instructions(),
+                            prompt.input(),
+                            properties.store()
+                    ))
                     .retrieve()
                     .body(OpenAiResponse.class);
             if (response == null) {

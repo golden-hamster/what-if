@@ -9,6 +9,7 @@ public record OpenAiProperties(
         String baseUrl,
         String apiKey,
         String model,
+        Boolean store,
         Duration connectTimeout,
         Duration readTimeout
 ) {
@@ -19,6 +20,9 @@ public record OpenAiProperties(
         }
         if (!StringUtils.hasText(model)) {
             model = "gpt-5-mini";
+        }
+        if (store == null) {
+            store = true;
         }
         if (connectTimeout == null) {
             connectTimeout = Duration.ofSeconds(10);
