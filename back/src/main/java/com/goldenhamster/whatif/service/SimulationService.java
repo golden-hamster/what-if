@@ -152,7 +152,7 @@ public class SimulationService {
     public SimulationAdvanceResponse advanceSimulationByUserId(Long userId, int count) {
         validateAdvanceCount(count);
 
-        Simulation simulation = findActiveSimulationByUserId(userId);
+        Simulation simulation = getActiveSimulationByUserIdForUpdate(userId);
         validateActiveSimulation(simulation);
         String assetSymbol = simulation.getAsset().getSymbol();
         List<Candle> candles = candleQueryService.findNextCandlesFrom(
@@ -176,7 +176,7 @@ public class SimulationService {
 
     @Transactional
     public SimulationFinishResponse finishSimulationByUserId(Long userId) {
-        Simulation simulation = findActiveSimulationByUserId(userId);
+        Simulation simulation = getActiveSimulationByUserIdForUpdate(userId);
         validateActiveSimulation(simulation);
         validateNoOpenPosition(simulation);
         validateNoPendingLimitOrder(simulation);
@@ -229,6 +229,11 @@ public class SimulationService {
 
     private Simulation findActiveSimulationByUserId(Long userId) {
         return simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
+                .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private Simulation getActiveSimulationByUserIdForUpdate(Long userId) {
+        return simulationRepository.findActiveByUserIdForUpdate(userId)
                 .orElseThrow(SimulationNotFoundException::new);
     }
 

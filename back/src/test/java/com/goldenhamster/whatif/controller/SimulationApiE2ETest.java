@@ -26,6 +26,7 @@ import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -77,6 +78,9 @@ class SimulationApiE2ETest {
 
     @Autowired
     private FakeAiReportClient fakeAiReportClient;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @BeforeEach
     void setUp() {
@@ -942,6 +946,7 @@ class SimulationApiE2ETest {
                                 }
                                 """.formatted(side, margin, leverage)))
                 .andExpect(status().isCreated());
+        clearPersistenceContext();
     }
 
     private void closeAllPosition(String token) throws Exception {
@@ -949,6 +954,7 @@ class SimulationApiE2ETest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
+        clearPersistenceContext();
     }
 
     private void changeSimulationCurrentTime(String username, LocalDateTime currentTime) {
@@ -1024,6 +1030,11 @@ class SimulationApiE2ETest {
 
     private BigDecimal price(String value) {
         return new BigDecimal(value);
+    }
+
+    private void clearPersistenceContext() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     private String uniqueUsername() {
