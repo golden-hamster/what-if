@@ -79,7 +79,8 @@ issue, branch, commit, PR 작업은 루트 `AGENTS.md`의 공통 workflow를 따
    - 발견한 문제는 현재 범위 안에서 수정하거나, 범위를 넘으면 사용자에게 보고한다.
 8. REPORT를 갱신한다.
    - 구현 작업은 PLAN과 같은 작업 식별자를 사용해 `back/.agents/reports/<task>.md`에 결과, 최종 리뷰, Prompt Log를 한국어로 남긴다.
-   - 같은 작업 단위의 후속 요청은 기존 REPORT를 계속 갱신한다.
+   - source code 변경이 있는 같은 작업 단위의 후속 요청은 기존 REPORT를 계속 갱신한다.
+   - 사용자 요청 하나가 판단이나 산출물을 바꾸면 Prompt Log 항목 하나로 기록한다. 연속 질문이라도 요청 의도나 결정이 다르면 합치지 않는다.
    - API를 추가, 변경, 삭제하면 최종 API 규격을 함께 남긴다.
 9. 완료를 보고한다.
    - 변경 내용, 실행한 검증, self-review 결과, REPORT path를 짧게 보고한다.
@@ -149,15 +150,17 @@ cd back
 
 ## 작업 추적
 구현 작업 보고서는 PLAN과 같은 작업 식별자를 사용해 `back/.agents/reports/<task>.md`에 요청 단위의 로그를 남긴다.
-같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
+source code 변경이 있는 같은 작업 단위의 후속 요청은 새 보고서를 만들지 않고 기존 REPORT를 계속 갱신한다.
 API를 추가, 변경, 삭제하는 작업은 REPORT에 최종 API 규격을 함께 남긴다.
 동작, 구조, 데이터 흐름, 비동기 처리, 성능 판단이 있는 작업은 Problem, Analyze, Action 관점의 설계 판단과 다이어그램을 함께 남긴다. 단순 수정에는 별도 설계 판단 섹션을 만들지 않는다.
 
 - `User Request`: 작업에 직접 영향을 준 사용자 요청
 - `Agent Interpretation`: 요청을 작업 기준으로 해석한 내용
+- `작업 요약`: 해당 요청으로 실제 변경한 내용과 결정한 사항을 짧게 요약
 - `Tool Use Log`: 파일 조회, 검색, 테스트, 빌드, git, 외부 문서 조회의 핵심 요약
 
-Prompt Log에는 사용자 요청, 해석, 도구 사용 결과의 안전한 요약을 한국어로 기록한다. file path, class name, command, API field 같은 식별자는 원문을 유지한다.
+Prompt Log에는 사용자 요청, 해석, 작업 요약, 도구 사용 결과의 안전한 요약을 한국어로 기록한다. file path, class name, command, API field 같은 식별자는 원문을 유지한다.
+Prompt Log는 사용자 요청 단위로 나눈다. 같은 주제의 연속 대화라도 요구사항, 판단, 변경 대상이 달라지면 별도 항목으로 추가한다.
 
 ## 완료 체크리스트
 1. 변경한 영역에 맞는 검증 명령을 실행한다.
