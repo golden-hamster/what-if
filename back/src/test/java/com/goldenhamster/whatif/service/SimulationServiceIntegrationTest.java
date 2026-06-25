@@ -39,6 +39,7 @@ import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -80,6 +81,9 @@ class SimulationServiceIntegrationTest {
 
     @Autowired
     private PositionRepository positionRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void BTC_1분봉_범위에서_simulation을_생성한다() {
@@ -687,7 +691,6 @@ class SimulationServiceIntegrationTest {
     @Test
     void 시장가_LONG_포지션은_advance_중_청산되면_현재_포지션에서_제외된다() {
         User user = createUserWithAccount("user-liquidation-order-long");
-        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
@@ -712,6 +715,7 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getProfitRate()).isEqualByComparingTo("-100.0000");
         assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(2));
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(2));
+        Account account = reloadAccount(user);
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
         assertThat(positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)).isEmpty();
         assertThat(response.trading().position()).isNull();
@@ -720,7 +724,6 @@ class SimulationServiceIntegrationTest {
     @Test
     void 시장가_SHORT_포지션은_advance_중_청산되면_현재_포지션에서_제외된다() {
         User user = createUserWithAccount("user-liquidation-order-short");
-        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
@@ -745,6 +748,7 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getProfitRate()).isEqualByComparingTo("-100.0000");
         assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(2));
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(2));
+        Account account = reloadAccount(user);
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
         assertThat(positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)).isEmpty();
         assertThat(response.trading().position()).isNull();
@@ -785,7 +789,6 @@ class SimulationServiceIntegrationTest {
     @Test
     void advance_중_BUY_지정가_주문이_체결되면_LONG_포지션을_생성하고_잠긴_증거금을_사용한다() {
         User user = createUserWithAccount("user-limit-advance-long");
-        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
@@ -813,6 +816,7 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getEntryPrice()).isEqualByComparingTo("95.00000000");
         assertThat(position.getQuantity()).isEqualByComparingTo("105.26315789");
         assertThat(position.getLiquidationPrice()).isEqualByComparingTo("85.50000000");
+        Account account = reloadAccount(user);
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
         assertThat(account.getLockedBalance()).isEqualByComparingTo("0.00000000");
         assertThat(response.trading().position().side()).isEqualTo(PositionSide.LONG);
@@ -854,7 +858,6 @@ class SimulationServiceIntegrationTest {
     @Test
     void 같은_candle에서_지정가_체결과_청산_조건이_함께_충족되면_체결한_뒤_청산한다() {
         User user = createUserWithAccount("user-limit-liquidation-same-candle");
-        Account account = accountRepository.findByUserId(user.getId()).orElseThrow();
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100.00000000", "100.00000000", "100.00000000", "100.00000000");
@@ -882,6 +885,7 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getEntryPrice()).isEqualByComparingTo("90.00000000");
         assertThat(position.getExitPrice()).isEqualByComparingTo("81.00000000");
         assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(2));
+        Account account = reloadAccount(user);
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
         assertThat(account.getLockedBalance()).isEqualByComparingTo("0.00000000");
         assertThat(response.trading().position()).isNull();
@@ -911,8 +915,16 @@ class SimulationServiceIntegrationTest {
 
     private User createUserWithAccount(String username) {
         User user = userRepository.save(User.create(username, "password", "이삭"));
-        accountRepository.save(Account.createInitial(user, new BigDecimal("100000.00000000")));
+        Account account = accountRepository.save(Account.createInitial(user, new BigDecimal("100000.00000000")));
+        entityManager.flush();
+        entityManager.detach(account);
         return user;
+    }
+
+    private Account reloadAccount(User user) {
+        entityManager.flush();
+        entityManager.clear();
+        return accountRepository.findByUserId(user.getId()).orElseThrow();
     }
 
     private void saveCandle(Asset asset, LocalDateTime openTime) {

@@ -31,6 +31,7 @@ import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -68,6 +69,9 @@ class OrderServiceIntegrationTest {
 
     @Autowired
     private PositionRepository positionRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void 시장가_BUY_주문은_LONG_포지션을_생성하고_증거금을_차감한다() {
@@ -650,7 +654,9 @@ class OrderServiceIntegrationTest {
 
     private User createUserWithAccount(String username, String balance) {
         User user = userRepository.save(User.create(username, "password", "이삭"));
-        accountRepository.save(Account.createInitial(user, price(balance)));
+        Account account = accountRepository.save(Account.createInitial(user, price(balance)));
+        entityManager.flush();
+        entityManager.detach(account);
         return user;
     }
 

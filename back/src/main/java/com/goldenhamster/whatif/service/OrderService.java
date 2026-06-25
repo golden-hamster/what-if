@@ -4,7 +4,6 @@ import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.response.LimitOrderResponse;
 import com.goldenhamster.whatif.dto.order.response.MarketOrderResponse;
-import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Order;
@@ -14,10 +13,11 @@ import com.goldenhamster.whatif.entity.PositionCloseResult;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
-import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.InsufficientBalanceException;
+import com.goldenhamster.whatif.exception.InsufficientLockedBalanceException;
 import com.goldenhamster.whatif.exception.InvalidOrderRequestException;
 import com.goldenhamster.whatif.exception.InvalidOrderStateException;
 import com.goldenhamster.whatif.exception.OpenPositionNotFoundException;
@@ -59,11 +59,9 @@ public class OrderService {
         validateMargin(request.margin());
         validateLeverage(request.leverage());
 
-        Simulation simulation = simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
+        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
                 .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
-        Account account = accountRepository.findByUserId(userId)
-                .orElseThrow(AccountNotFoundException::new);
         Asset asset = simulation.getAsset();
 
         Candle executionCandle = candleQueryService.findLatestCompletedCandleBefore(
@@ -87,7 +85,7 @@ public class OrderService {
                 simulation.getCurrentTime()
         ));
 
-        return executeOrder(account, simulation, order, true);
+        return executeOrder(simulation, order, true);
     }
 
     @Transactional
@@ -97,16 +95,14 @@ public class OrderService {
         validateLeverage(request.leverage());
         validateLimitPrice(request.limitPrice());
 
-        Simulation simulation = simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
+        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
                 .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
-        Account account = accountRepository.findByUserId(userId)
-                .orElseThrow(AccountNotFoundException::new);
         Asset asset = simulation.getAsset();
 
         BigDecimal orderQuantity = calculateQuantity(request.margin(), request.leverage(), request.limitPrice());
         validateOrderQuantity(orderQuantity);
-        account.lockAvailableBalance(request.margin());
+        lockAvailableBalance(userId, request.margin());
         Order order = orderRepository.save(Order.limitPending(
                 simulation.getUser(),
                 asset,
@@ -123,15 +119,15 @@ public class OrderService {
 
     @Transactional
     public LimitOrderResponse cancelLimitOrder(Long userId, Long orderId) {
-        Order order = orderRepository.findByIdAndUserId(orderId, userId)
+        Simulation simulation = simulationRepository.findByOrderIdAndUserIdForUpdate(orderId, userId)
                 .orElseThrow(OrderNotFoundException::new);
-        validateActiveSimulation(order.getSimulation());
+        validateActiveSimulation(simulation);
+        Order order = orderRepository.findByIdAndUserIdAndSimulationId(orderId, userId, simulation.getId())
+                .orElseThrow(OrderNotFoundException::new);
         validatePendingLimitOrder(order);
 
-        Account account = accountRepository.findByUserId(userId)
-                .orElseThrow(AccountNotFoundException::new);
-        account.releaseLockedBalance(order.getMargin());
-        order.cancel(order.getSimulation().getCurrentTime());
+        releaseLockedBalance(userId, order.getMargin());
+        order.cancel(simulation.getCurrentTime());
 
         return LimitOrderResponse.from(order);
     }
@@ -148,11 +144,9 @@ public class OrderService {
 
     @Transactional
     public MarketOrderResponse closeAllPosition(Long userId) {
-        Simulation simulation = simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
+        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
                 .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
-        Account account = accountRepository.findByUserId(userId)
-                .orElseThrow(AccountNotFoundException::new);
         Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
                 .orElseThrow(OpenPositionNotFoundException::new);
         Candle executionCandle = candleQueryService.findLatestCompletedCandleBefore(
@@ -180,33 +174,28 @@ public class OrderService {
                 executedPrice,
                 simulation.getCurrentTime()
         );
-        account.depositAvailableBalance(closeResult.closedMargin().add(closeResult.realizedPnl()));
+        depositAvailableBalance(userId, closeResult.closedMargin().add(closeResult.realizedPnl()));
 
         return MarketOrderResponse.of(order, position, closeResult);
     }
 
     private void executeLimitOrder(Order order, Simulation simulation, LocalDateTime executedAt) {
-        Account account = accountRepository.findByUserId(order.getUser().getId())
-                .orElseThrow(AccountNotFoundException::new);
-
-        account.releaseLockedBalance(order.getMargin());
+        releaseLockedBalance(order.getUser().getId(), order.getMargin());
         order.execute(order.getLimitPrice(), executedAt);
-        executeOrder(account, simulation, order, true);
+        executeOrder(simulation, order, true);
     }
 
     private MarketOrderResponse executeOrder(
-            Account account,
             Simulation simulation,
             Order order,
             boolean reserveMargin
     ) {
         return positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
-                .map(position -> executeWithOpenPosition(position, account, simulation, order, reserveMargin))
-                .orElseGet(() -> openNewPosition(account, simulation, order, reserveMargin));
+                .map(position -> executeWithOpenPosition(position, simulation, order, reserveMargin))
+                .orElseGet(() -> openNewPosition(simulation, order, reserveMargin));
     }
 
     private MarketOrderResponse openNewPosition(
-            Account account,
             Simulation simulation,
             Order order,
             boolean reserveMargin
@@ -216,7 +205,7 @@ public class OrderService {
         PositionSide positionSide = PositionSide.from(order.getSide());
 
         if (reserveMargin) {
-            account.withdrawAvailableBalance(order.getMargin());
+            withdrawAvailableBalance(user.getId(), order.getMargin());
         }
         Position position = positionRepository.save(Position.open(
                 user,
@@ -235,26 +224,24 @@ public class OrderService {
 
     private MarketOrderResponse executeWithOpenPosition(
             Position position,
-            Account account,
             Simulation simulation,
             Order order,
             boolean reserveMargin
     ) {
         if (position.isSameDirection(order.getSide())) {
-            return increasePosition(position, account, simulation, order, reserveMargin);
+            return increasePosition(position, simulation, order, reserveMargin);
         }
-        return reduceOrReversePosition(position, account, simulation, order);
+        return reduceOrReversePosition(position, simulation, order);
     }
 
     private MarketOrderResponse increasePosition(
             Position position,
-            Account account,
             Simulation simulation,
             Order order,
             boolean reserveMargin
     ) {
         if (reserveMargin) {
-            account.withdrawAvailableBalance(order.getMargin());
+            withdrawAvailableBalance(simulation.getUser().getId(), order.getMargin());
         }
         position.increase(order.getQuantity(), order.getExecutedPrice(), order.getLeverage(), order.getMargin());
 
@@ -263,7 +250,6 @@ public class OrderService {
 
     private MarketOrderResponse reduceOrReversePosition(
             Position position,
-            Account account,
             Simulation simulation,
             Order order
     ) {
@@ -276,7 +262,7 @@ public class OrderService {
                 order.getExecutedPrice(),
                 order.getExecutedAt()
         );
-        account.depositAvailableBalance(closeResult.closedMargin().add(closeResult.realizedPnl()));
+        depositAvailableBalance(user.getId(), closeResult.closedMargin().add(closeResult.realizedPnl()));
 
         if (order.getQuantity().compareTo(currentPositionQuantity) <= 0) {
             return MarketOrderResponse.of(order, position, closeResult);
@@ -288,7 +274,7 @@ public class OrderService {
         if (remainingMargin.compareTo(BigDecimal.ZERO) <= 0) {
             return MarketOrderResponse.of(order, position, closeResult);
         }
-        account.withdrawAvailableBalance(remainingMargin);
+        withdrawAvailableBalance(user.getId(), remainingMargin);
 
         Position reversedPosition = positionRepository.save(Position.open(
                 user,
@@ -340,6 +326,30 @@ public class OrderService {
     private void validatePendingLimitOrder(Order order) {
         if (!order.isPendingLimit()) {
             throw new InvalidOrderStateException("대기 중인 지정가 주문만 취소할 수 있습니다.");
+        }
+    }
+
+    private void withdrawAvailableBalance(Long userId, BigDecimal amount) {
+        if (accountRepository.withdrawAvailableBalance(userId, amount) == 0) {
+            throw new InsufficientBalanceException();
+        }
+    }
+
+    private void depositAvailableBalance(Long userId, BigDecimal amount) {
+        if (accountRepository.depositAvailableBalance(userId, amount) == 0) {
+            throw new AccountNotFoundException();
+        }
+    }
+
+    private void lockAvailableBalance(Long userId, BigDecimal amount) {
+        if (accountRepository.lockAvailableBalance(userId, amount) == 0) {
+            throw new InsufficientBalanceException();
+        }
+    }
+
+    private void releaseLockedBalance(Long userId, BigDecimal amount) {
+        if (accountRepository.releaseLockedBalance(userId, amount) == 0) {
+            throw new InsufficientLockedBalanceException();
         }
     }
 

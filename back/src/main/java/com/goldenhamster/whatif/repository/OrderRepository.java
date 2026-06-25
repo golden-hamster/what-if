@@ -43,6 +43,19 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("""
             select o
             from Order o
+            where o.id = :orderId
+              and o.user.id = :userId
+              and o.simulation.id = :simulationId
+            """)
+    Optional<Order> findByIdAndUserIdAndSimulationId(
+            @Param("orderId") Long orderId,
+            @Param("userId") Long userId,
+            @Param("simulationId") Long simulationId
+    );
+
+    @Query("""
+            select o
+            from Order o
             where o.simulation.id = :simulationId
               and o.orderType = com.goldenhamster.whatif.entity.OrderType.LIMIT
               and o.status = com.goldenhamster.whatif.entity.OrderStatus.PENDING
