@@ -199,7 +199,7 @@ export function TradingPage() {
 
   const orderMutation = useMutation<MarketOrderResponse, Error>({
     mutationFn: () =>
-      createMarketOrder({
+      createMarketOrder(getRequiredSimulationId(routeSimulationId), {
         leverage,
         margin: Number(margin),
         side: orderSide,
@@ -210,7 +210,7 @@ export function TradingPage() {
   })
 
   const closeAllMutation = useMutation<MarketOrderResponse, Error>({
-    mutationFn: closeAllMarketPosition,
+    mutationFn: () => closeAllMarketPosition(getRequiredSimulationId(routeSimulationId)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: activeTradingQueryKey })
     },
