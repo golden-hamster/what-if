@@ -46,43 +46,60 @@ export interface LimitOrderResponse {
 }
 
 export async function createMarketOrder(
+  simulationId: number,
   requestBody: MarketOrderCreateRequest,
 ): Promise<MarketOrderResponse> {
-  const response = await request<MarketOrderResponse>('/api/orders/market', {
-    body: requestBody,
-    headers: withIdempotencyKey(),
-    method: 'POST',
-  })
+  const response = await request<MarketOrderResponse>(
+    `/api/simulations/${simulationId}/orders/market`,
+    {
+      body: requestBody,
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
 
   return response.data
 }
 
 export async function createLimitOrder(
+  simulationId: number,
   requestBody: LimitOrderCreateRequest,
 ): Promise<LimitOrderResponse> {
-  const response = await request<LimitOrderResponse>('/api/orders/limit', {
-    body: requestBody,
-    headers: withIdempotencyKey(),
-    method: 'POST',
-  })
+  const response = await request<LimitOrderResponse>(
+    `/api/simulations/${simulationId}/orders/limit`,
+    {
+      body: requestBody,
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
 
   return response.data
 }
 
-export async function cancelLimitOrder(orderId: number): Promise<LimitOrderResponse> {
-  const response = await request<LimitOrderResponse>(`/api/orders/${orderId}/cancel`, {
-    headers: withIdempotencyKey(),
-    method: 'POST',
-  })
+export async function cancelLimitOrder(
+  simulationId: number,
+  orderId: number,
+): Promise<LimitOrderResponse> {
+  const response = await request<LimitOrderResponse>(
+    `/api/simulations/${simulationId}/orders/${orderId}/cancel`,
+    {
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
 
   return response.data
 }
 
-export async function closeAllMarketPosition(): Promise<MarketOrderResponse> {
-  const response = await request<MarketOrderResponse>('/api/orders/market/close-all', {
-    headers: withIdempotencyKey(),
-    method: 'POST',
-  })
+export async function closeAllMarketPosition(simulationId: number): Promise<MarketOrderResponse> {
+  const response = await request<MarketOrderResponse>(
+    `/api/simulations/${simulationId}/positions/close-all`,
+    {
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
 
   return response.data
 }

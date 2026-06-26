@@ -153,14 +153,14 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
   const navigate = useNavigate()
   const isActive = simulation.status === 'ACTIVE'
   const stats = simulation.stats
-  const tradePath = `/trade/${simulation.simulationId}`
+  const simulationPath = `/simulation/${simulation.simulationId}`
 
   function handleCardClick(event: MouseEvent<HTMLElement>) {
     if (isInteractiveElement(event.target)) {
       return
     }
 
-    navigate(tradePath)
+    navigate(simulationPath)
   }
 
   function handleCardKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -170,7 +170,7 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
 
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      navigate(tradePath)
+      navigate(simulationPath)
     }
   }
 
@@ -197,7 +197,7 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
         </div>
 
         {isActive ? (
-          <Link className="primary-action history-action" to={tradePath}>
+          <Link className="primary-action history-action" to={simulationPath}>
             계속 진행
           </Link>
         ) : null}

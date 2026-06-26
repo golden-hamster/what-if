@@ -33,6 +33,15 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
     @Query("""
             select s
             from Simulation s
+            where s.id = :simulationId
+            """)
+    Optional<Simulation> findByIdForUpdate(@Param("simulationId") Long simulationId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = LOCK_TIMEOUT_MILLIS))
+    @Query("""
+            select s
+            from Simulation s
             where exists (
                   select 1
                   from Order o

@@ -32,7 +32,7 @@ export const router = createBrowserRouter([
     ),
   },
   {
-    path: '/trade/:simulationId',
+    path: '/simulation/:simulationId',
     element: (
       <RequireAuth>
         <TradingPage />

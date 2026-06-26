@@ -119,6 +119,13 @@ public class SimulationService {
         return getVisibleChartCandles(simulation);
     }
 
+    public SimulationCandlesResponse getSimulationCandlesById(Long userId, Long simulationId) {
+        Simulation simulation = findSimulationById(simulationId);
+        validateOwner(userId, simulation);
+        validateActiveSimulation(simulation);
+        return getVisibleChartCandles(simulation);
+    }
+
     public SimulationHistoryCandlesResponse getSimulationCandlesById(
             Long userId,
             Long simulationId,
@@ -148,11 +155,31 @@ public class SimulationService {
         return toTradingResponse(userId, simulation);
     }
 
+    public SimulationTradingResponse getSimulationTradingById(Long userId, Long simulationId) {
+        Simulation simulation = findSimulationById(simulationId);
+        validateOwner(userId, simulation);
+        validateActiveSimulation(simulation);
+        return toTradingResponse(userId, simulation);
+    }
+
     @Transactional
     public SimulationAdvanceResponse advanceSimulationByUserId(Long userId, int count) {
         validateAdvanceCount(count);
 
         Simulation simulation = getActiveSimulationByUserIdForUpdate(userId);
+        return advanceSimulation(userId, count, simulation);
+    }
+
+    @Transactional
+    public SimulationAdvanceResponse advanceSimulationById(Long userId, Long simulationId, int count) {
+        validateAdvanceCount(count);
+
+        Simulation simulation = getSimulationByIdForUpdate(simulationId);
+        validateOwner(userId, simulation);
+        return advanceSimulation(userId, count, simulation);
+    }
+
+    private SimulationAdvanceResponse advanceSimulation(Long userId, int count, Simulation simulation) {
         validateActiveSimulation(simulation);
         String assetSymbol = simulation.getAsset().getSymbol();
         List<Candle> candles = candleQueryService.findNextCandlesFrom(
@@ -177,6 +204,17 @@ public class SimulationService {
     @Transactional
     public SimulationFinishResponse finishSimulationByUserId(Long userId) {
         Simulation simulation = getActiveSimulationByUserIdForUpdate(userId);
+        return finishSimulation(userId, simulation);
+    }
+
+    @Transactional
+    public SimulationFinishResponse finishSimulationById(Long userId, Long simulationId) {
+        Simulation simulation = getSimulationByIdForUpdate(simulationId);
+        validateOwner(userId, simulation);
+        return finishSimulation(userId, simulation);
+    }
+
+    private SimulationFinishResponse finishSimulation(Long userId, Simulation simulation) {
         validateActiveSimulation(simulation);
         validateNoOpenPosition(simulation);
         validateNoPendingLimitOrder(simulation);
@@ -235,6 +273,11 @@ public class SimulationService {
     private Simulation getActiveSimulationByUserIdForUpdate(Long userId) {
         return simulationRepository.findActiveByUserIdForUpdate(userId)
                 .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private Simulation getSimulationByIdForUpdate(Long simulationId) {
+        return simulationRepository.findByIdForUpdate(simulationId)
+                .orElseThrow(() -> new SimulationNotFoundException("시뮬레이션을 찾을 수 없습니다."));
     }
 
     private Simulation findSimulationById(Long simulationId) {

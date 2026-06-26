@@ -16,6 +16,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.InsufficientBalanceException;
 import com.goldenhamster.whatif.exception.InsufficientLockedBalanceException;
 import com.goldenhamster.whatif.exception.InvalidOrderRequestException;
@@ -33,6 +34,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -55,12 +57,31 @@ public class OrderService {
 
     @Transactional
     public MarketOrderResponse createMarketOrder(Long userId, MarketOrderCreateRequest request) {
+        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+        return createMarketOrder(userId, simulation, request);
+    }
+
+    @Transactional
+    public MarketOrderResponse createMarketOrder(
+            Long userId,
+            Long simulationId,
+            MarketOrderCreateRequest request
+    ) {
+        Simulation simulation = getSimulationByIdForUpdate(simulationId);
+        validateSimulationOwner(userId, simulation);
+        return createMarketOrder(userId, simulation, request);
+    }
+
+    private MarketOrderResponse createMarketOrder(
+            Long userId,
+            Simulation simulation,
+            MarketOrderCreateRequest request
+    ) {
         OrderSide orderSide = parseOrderSide(request.side());
         validateMargin(request.margin());
         validateLeverage(request.leverage());
 
-        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
-                .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
         Asset asset = simulation.getAsset();
 
@@ -90,13 +111,32 @@ public class OrderService {
 
     @Transactional
     public LimitOrderResponse createLimitOrder(Long userId, LimitOrderCreateRequest request) {
+        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
+                .orElseThrow(SimulationNotFoundException::new);
+        return createLimitOrder(userId, simulation, request);
+    }
+
+    @Transactional
+    public LimitOrderResponse createLimitOrder(
+            Long userId,
+            Long simulationId,
+            LimitOrderCreateRequest request
+    ) {
+        Simulation simulation = getSimulationByIdForUpdate(simulationId);
+        validateSimulationOwner(userId, simulation);
+        return createLimitOrder(userId, simulation, request);
+    }
+
+    private LimitOrderResponse createLimitOrder(
+            Long userId,
+            Simulation simulation,
+            LimitOrderCreateRequest request
+    ) {
         OrderSide orderSide = parseOrderSide(request.side());
         validateMargin(request.margin());
         validateLeverage(request.leverage());
         validateLimitPrice(request.limitPrice());
 
-        Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
-                .orElseThrow(SimulationNotFoundException::new);
         validateActiveSimulation(simulation);
         Asset asset = simulation.getAsset();
 
@@ -121,6 +161,17 @@ public class OrderService {
     public LimitOrderResponse cancelLimitOrder(Long userId, Long orderId) {
         Simulation simulation = simulationRepository.findByOrderIdAndUserIdForUpdate(orderId, userId)
                 .orElseThrow(OrderNotFoundException::new);
+        return cancelLimitOrder(userId, simulation, orderId);
+    }
+
+    @Transactional
+    public LimitOrderResponse cancelLimitOrder(Long userId, Long simulationId, Long orderId) {
+        Simulation simulation = getSimulationByIdForUpdate(simulationId);
+        validateSimulationOwner(userId, simulation);
+        return cancelLimitOrder(userId, simulation, orderId);
+    }
+
+    private LimitOrderResponse cancelLimitOrder(Long userId, Simulation simulation, Long orderId) {
         validateActiveSimulation(simulation);
         Order order = orderRepository.findByIdAndUserIdAndSimulationId(orderId, userId, simulation.getId())
                 .orElseThrow(OrderNotFoundException::new);
@@ -146,6 +197,17 @@ public class OrderService {
     public MarketOrderResponse closeAllPosition(Long userId) {
         Simulation simulation = simulationRepository.findActiveByUserIdForUpdate(userId)
                 .orElseThrow(SimulationNotFoundException::new);
+        return closeAllPosition(userId, simulation);
+    }
+
+    @Transactional
+    public MarketOrderResponse closeAllPosition(Long userId, Long simulationId) {
+        Simulation simulation = getSimulationByIdForUpdate(simulationId);
+        validateSimulationOwner(userId, simulation);
+        return closeAllPosition(userId, simulation);
+    }
+
+    private MarketOrderResponse closeAllPosition(Long userId, Simulation simulation) {
         validateActiveSimulation(simulation);
         Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
                 .orElseThrow(OpenPositionNotFoundException::new);
@@ -177,6 +239,17 @@ public class OrderService {
         depositAvailableBalance(userId, closeResult.closedMargin().add(closeResult.realizedPnl()));
 
         return MarketOrderResponse.of(order, position, closeResult);
+    }
+
+    private Simulation getSimulationByIdForUpdate(Long simulationId) {
+        return simulationRepository.findByIdForUpdate(simulationId)
+                .orElseThrow(SimulationNotFoundException::new);
+    }
+
+    private void validateSimulationOwner(Long userId, Simulation simulation) {
+        if (!Objects.equals(simulation.getUser().getId(), userId)) {
+            throw new ForbiddenException();
+        }
     }
 
     private void executeLimitOrder(Order order, Simulation simulation, LocalDateTime executedAt) {

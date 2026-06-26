@@ -186,11 +186,17 @@ export interface AiSummaryResponse {
 
 export const activeSimulationQueryKey = ['simulation', 'me', 'active'] as const
 export const simulationHistoryQueryKey = ['simulation', 'me', 'history'] as const
-export const mySimulationTradingQueryKey = ['simulation', 'me', 'trading'] as const
-export const mySimulationCandlesQueryKey = ['simulation', 'me', 'candles'] as const
 
 export function simulationDetailQueryKey(simulationId: number) {
   return ['simulation', simulationId, 'detail'] as const
+}
+
+export function simulationCandlesQueryKey(simulationId: number) {
+  return ['simulation', simulationId, 'candles'] as const
+}
+
+export function simulationTradingQueryKey(simulationId: number) {
+  return ['simulation', simulationId, 'trading'] as const
 }
 
 export function simulationHistoryCandlesQueryKey(simulationId: number) {
@@ -211,13 +217,21 @@ export async function getMySimulations(): Promise<SimulationListResponse> {
   return response.data
 }
 
-export async function getMySimulationCandles(): Promise<SimulationCandlesResponse> {
-  const response = await request<SimulationCandlesResponse>('/api/simulations/me/candles')
+export async function getSimulationCandles(
+  simulationId: number,
+): Promise<SimulationCandlesResponse> {
+  const response = await request<SimulationCandlesResponse>(
+    `/api/simulations/${simulationId}/candles`,
+  )
   return response.data
 }
 
-export async function getMySimulationTrading(): Promise<SimulationTradingResponse> {
-  const response = await request<SimulationTradingResponse>('/api/simulations/me/trading')
+export async function getSimulationTrading(
+  simulationId: number,
+): Promise<SimulationTradingResponse> {
+  const response = await request<SimulationTradingResponse>(
+    `/api/simulations/${simulationId}/trading`,
+  )
   return response.data
 }
 
@@ -276,23 +290,30 @@ export async function getSimulationHistoryCandlesByTimeframes(
   }
 }
 
-export async function advanceMySimulation(
+export async function advanceSimulation(
+  simulationId: number,
   count: SimulationAdvanceCount,
 ): Promise<SimulationAdvanceResponse> {
-  const response = await request<SimulationAdvanceResponse>('/api/simulations/me/advance', {
-    body: { count },
-    headers: withIdempotencyKey(),
-    method: 'POST',
-  })
+  const response = await request<SimulationAdvanceResponse>(
+    `/api/simulations/${simulationId}/advance`,
+    {
+      body: { count },
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
 
   return response.data
 }
 
-export async function finishMySimulation(): Promise<SimulationFinishResponse> {
-  const response = await request<SimulationFinishResponse>('/api/simulations/me/finish', {
-    headers: withIdempotencyKey(),
-    method: 'POST',
-  })
+export async function finishSimulation(simulationId: number): Promise<SimulationFinishResponse> {
+  const response = await request<SimulationFinishResponse>(
+    `/api/simulations/${simulationId}/finish`,
+    {
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
 
   return response.data
 }
