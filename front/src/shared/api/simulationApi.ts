@@ -1,4 +1,5 @@
 import { request } from './httpClient'
+import { withIdempotencyKey } from './idempotency'
 
 export type SimulationAdvanceCount = 1 | 5 | 20 | 50 | 100
 export type SimulationStatus = 'ACTIVE' | 'CLOSED'
@@ -280,6 +281,7 @@ export async function advanceMySimulation(
 ): Promise<SimulationAdvanceResponse> {
   const response = await request<SimulationAdvanceResponse>('/api/simulations/me/advance', {
     body: { count },
+    headers: withIdempotencyKey(),
     method: 'POST',
   })
 
@@ -288,6 +290,7 @@ export async function advanceMySimulation(
 
 export async function finishMySimulation(): Promise<SimulationFinishResponse> {
   const response = await request<SimulationFinishResponse>('/api/simulations/me/finish', {
+    headers: withIdempotencyKey(),
     method: 'POST',
   })
 
@@ -296,6 +299,7 @@ export async function finishMySimulation(): Promise<SimulationFinishResponse> {
 
 export async function createSimulation(): Promise<SimulationResponse> {
   const response = await request<SimulationResponse>('/api/simulations', {
+    headers: withIdempotencyKey(),
     method: 'POST',
   })
 
