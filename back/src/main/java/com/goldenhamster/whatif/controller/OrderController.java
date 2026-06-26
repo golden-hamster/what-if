@@ -5,6 +5,8 @@ import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.response.LimitOrderResponse;
 import com.goldenhamster.whatif.dto.order.response.MarketOrderResponse;
+import com.goldenhamster.whatif.entity.IdempotencyOperation;
+import com.goldenhamster.whatif.idempotency.Idempotent;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.OrderService;
 import jakarta.validation.Valid;
@@ -25,6 +27,7 @@ public class OrderController {
 
     private final OrderService orderService;
 
+    @Idempotent(operation = IdempotencyOperation.CREATE_MARKET_ORDER)
     @PostMapping("/market")
     public ResponseEntity<ApiResponse<MarketOrderResponse>> createMarketOrder(
             @AuthenticationPrincipal AuthUser authUser,
@@ -36,6 +39,7 @@ public class OrderController {
                 .body(ApiResponse.created(response));
     }
 
+    @Idempotent(operation = IdempotencyOperation.CREATE_LIMIT_ORDER)
     @PostMapping("/limit")
     public ResponseEntity<ApiResponse<LimitOrderResponse>> createLimitOrder(
             @AuthenticationPrincipal AuthUser authUser,
@@ -47,15 +51,17 @@ public class OrderController {
                 .body(ApiResponse.created(response));
     }
 
+    @Idempotent(operation = IdempotencyOperation.CANCEL_LIMIT_ORDER)
     @PostMapping("/{orderId}/cancel")
     public ResponseEntity<ApiResponse<LimitOrderResponse>> cancelLimitOrder(
             @AuthenticationPrincipal AuthUser authUser,
-            @PathVariable Long orderId
+            @PathVariable("orderId") Long orderId
     ) {
         LimitOrderResponse response = orderService.cancelLimitOrder(authUser.id(), orderId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
+    @Idempotent(operation = IdempotencyOperation.CLOSE_ALL_POSITION)
     @PostMapping("/market/close-all")
     public ResponseEntity<ApiResponse<MarketOrderResponse>> closeAllMarketPosition(
             @AuthenticationPrincipal AuthUser authUser

@@ -1,5 +1,6 @@
 package com.goldenhamster.whatif.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,6 +13,7 @@ import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
+import com.goldenhamster.whatif.repository.OrderRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -33,6 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 class OrderApiE2ETest {
 
+    private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -44,6 +48,9 @@ class OrderApiE2ETest {
 
     @Autowired
     private CandleRepository candleRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
 
     @Test
     void token이_없으면_시장가_주문을_생성할_수_없다() throws Exception {
@@ -89,6 +96,7 @@ class OrderApiE2ETest {
 
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -122,6 +130,111 @@ class OrderApiE2ETest {
     }
 
     @Test
+    void 같은_key와_같은_시장가_주문은_최초_응답을_반환한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+        String idempotencyKey = idempotencyKey();
+
+        MvcResult firstResult = mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long orderId = objectMapper.readTree(firstResult.getResponse().getContentAsString())
+                .path("data")
+                .path("orderId")
+                .asLong();
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000.00000000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(201))
+                .andExpect(jsonPath("$.message").value("CREATED"))
+                .andExpect(jsonPath("$.data.orderId").value(orderId));
+        assertThat(orderRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void 같은_key와_다른_시장가_주문은_409를_응답한다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+        String idempotencyKey = idempotencyKey();
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "SELL",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("같은 Idempotency-Key로 다른 요청을 처리할 수 없습니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void 인증된_사용자는_idempotency_key_없이_시장가_주문을_생성할_수_없다() throws Exception {
+        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
+        createSimulation(token);
+
+        mockMvc.perform(post("/api/orders/market")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "side": "BUY",
+                                  "margin": 1000,
+                                  "leverage": 10
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("Idempotency-Key header가 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
     void 인증된_사용자는_지정가_주문을_생성하고_취소한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -129,6 +242,7 @@ class OrderApiE2ETest {
         createSimulation(token);
         MvcResult createResult = mockMvc.perform(post("/api/orders/limit")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -159,7 +273,8 @@ class OrderApiE2ETest {
                 .asLong();
 
         mockMvc.perform(post("/api/orders/{orderId}/cancel", orderId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("OK"))
@@ -177,6 +292,7 @@ class OrderApiE2ETest {
         createSimulation(ownerToken);
         MvcResult createResult = mockMvc.perform(post("/api/orders/limit")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -194,7 +310,8 @@ class OrderApiE2ETest {
                 .asLong();
 
         mockMvc.perform(post("/api/orders/{orderId}/cancel", orderId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("주문을 찾을 수 없습니다."))
@@ -210,6 +327,7 @@ class OrderApiE2ETest {
         createSimulation(token);
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -222,6 +340,7 @@ class OrderApiE2ETest {
 
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -259,6 +378,7 @@ class OrderApiE2ETest {
         createSimulation(token);
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -270,7 +390,8 @@ class OrderApiE2ETest {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/orders/market/close-all")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(201))
                 .andExpect(jsonPath("$.message").value("CREATED"))
@@ -300,7 +421,8 @@ class OrderApiE2ETest {
         createSimulation(token);
 
         mockMvc.perform(post("/api/orders/market/close-all")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
                 .andExpect(jsonPath("$.message").value("정리할 열린 포지션이 없습니다."))
@@ -313,6 +435,7 @@ class OrderApiE2ETest {
 
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -335,11 +458,13 @@ class OrderApiE2ETest {
         createSimulation(token);
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -363,6 +488,7 @@ class OrderApiE2ETest {
 
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -380,6 +506,7 @@ class OrderApiE2ETest {
     private void createSimulation(String token) throws Exception {
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
     }
@@ -417,5 +544,9 @@ class OrderApiE2ETest {
 
     private String uniqueUsername() {
         return "user_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private String idempotencyKey() {
+        return UUID.randomUUID().toString();
     }
 }

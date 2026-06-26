@@ -1,5 +1,6 @@
 package com.goldenhamster.whatif.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -51,6 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @SpringBootTest
 class SimulationApiE2ETest {
+
+    private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
     @Autowired
     private MockMvc mockMvc;
@@ -177,6 +180,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(201))
@@ -239,6 +243,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
 
@@ -267,6 +272,7 @@ class SimulationApiE2ETest {
         Long closedSimulationId = createSimulationAndExtractId(token);
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
         Long activeSimulationId = createSimulationAndExtractId(token);
@@ -297,6 +303,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
 
@@ -361,11 +368,13 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(409))
@@ -379,6 +388,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/advance")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"count\":2}"))
                 .andExpect(status().isBadRequest())
@@ -399,6 +409,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/advance")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"count\":1}"))
                 .andExpect(status().isOk())
@@ -418,6 +429,39 @@ class SimulationApiE2ETest {
     }
 
     @Test
+    void 같은_key로_simulation_진행을_재시도하면_current_time은_한번만_진행된다() throws Exception {
+        String username = uniqueUsername();
+        String token = signupAndExtractToken(username, "password123!", "이삭");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        saveCandle(asset, start, "100.00000000");
+        saveCandle(asset, start.plusMinutes(1), "101.00000000");
+        createSimulation(username, asset, start);
+        String idempotencyKey = idempotencyKey();
+
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":1}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/simulations/me/advance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        clearPersistenceContext();
+        User user = userRepository.findByUsername(username).orElseThrow();
+        Simulation simulation = simulationRepository
+                .findByUserIdAndStatus(user.getId(), SimulationStatus.ACTIVE)
+                .orElseThrow();
+        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(1));
+    }
+
+    @Test
     void 열린_position이_없으면_simulation을_종료하고_최종_결과를_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -426,6 +470,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -451,6 +496,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
@@ -490,6 +536,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
@@ -519,11 +566,13 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/advance")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"count\":1}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
@@ -564,6 +613,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
@@ -608,6 +658,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
@@ -630,6 +681,7 @@ class SimulationApiE2ETest {
 
         mockMvc.perform(post("/api/simulations/me/finish")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(409))
@@ -909,6 +961,7 @@ class SimulationApiE2ETest {
     private void createSimulation(String token) throws Exception {
         mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
     }
@@ -916,6 +969,7 @@ class SimulationApiE2ETest {
     private Long createSimulationAndExtractId(String token) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated())
                 .andReturn();
@@ -937,6 +991,7 @@ class SimulationApiE2ETest {
     private void createMarketOrder(String token, String side, String margin, int leverage) throws Exception {
         mockMvc.perform(post("/api/orders/market")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -952,6 +1007,7 @@ class SimulationApiE2ETest {
     private void closeAllPosition(String token) throws Exception {
         mockMvc.perform(post("/api/orders/market/close-all")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated());
         clearPersistenceContext();
@@ -1039,6 +1095,10 @@ class SimulationApiE2ETest {
 
     private String uniqueUsername() {
         return "user_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private String idempotencyKey() {
+        return UUID.randomUUID().toString();
     }
 
     @TestConfiguration
