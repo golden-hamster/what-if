@@ -5,13 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.dto.ApiResponse;
 import com.goldenhamster.whatif.entity.IdempotencyKey;
 import com.goldenhamster.whatif.entity.IdempotencyOperation;
-import com.goldenhamster.whatif.exception.IdempotencyKeyConflictException;
-import com.goldenhamster.whatif.exception.IdempotencyRequestProcessingException;
-import com.goldenhamster.whatif.exception.IdempotencyResponseReadException;
-import com.goldenhamster.whatif.exception.IdempotencyResponseWriteException;
-import com.goldenhamster.whatif.exception.InvalidIdempotencyKeyException;
-import com.goldenhamster.whatif.exception.MissingIdempotencyKeyException;
-import com.goldenhamster.whatif.repository.IdempotencyKeyCommandRepository;
+import com.goldenhamster.whatif.exception.idempotency.IdempotencyKeyConflictException;
+import com.goldenhamster.whatif.exception.idempotency.IdempotencyRequestProcessingException;
+import com.goldenhamster.whatif.exception.idempotency.IdempotencyResponseReadException;
+import com.goldenhamster.whatif.exception.idempotency.IdempotencyResponseWriteException;
+import com.goldenhamster.whatif.exception.idempotency.InvalidIdempotencyKeyException;
+import com.goldenhamster.whatif.exception.idempotency.MissingIdempotencyKeyException;
+import com.goldenhamster.whatif.repository.IdempotencyKeyJdbcRepository;
 import com.goldenhamster.whatif.repository.IdempotencyKeyRepository;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -28,7 +28,7 @@ public class IdempotencyService {
     private static final int MAX_KEY_LENGTH = 255;
 
     private final IdempotencyKeyRepository idempotencyKeyRepository;
-    private final IdempotencyKeyCommandRepository idempotencyKeyCommandRepository;
+    private final IdempotencyKeyJdbcRepository idempotencyKeyJdbcRepository;
     private final IdempotencyRequestHashService requestHashService;
     private final ObjectMapper objectMapper;
 
@@ -43,7 +43,7 @@ public class IdempotencyService {
         String normalizedKey = normalizeKey(idempotencyKey);
         String requestHash = requestHashService.generate(operation, payload);
 
-        if (!idempotencyKeyCommandRepository.insertProcessing(userId, normalizedKey, operation, requestHash)) {
+        if (!idempotencyKeyJdbcRepository.insertProcessing(userId, normalizedKey, operation, requestHash)) {
             return replayOrReject(userId, normalizedKey, requestHash);
         }
 

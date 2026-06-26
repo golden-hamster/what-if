@@ -6,7 +6,7 @@ import com.goldenhamster.whatif.dto.candle.request.CandleImportCommand;
 import com.goldenhamster.whatif.dto.candle.response.CandleImportResult;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
-import com.goldenhamster.whatif.exception.InvalidCandleDataException;
+import com.goldenhamster.whatif.exception.candle.InvalidCandleDataException;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import java.io.BufferedReader;

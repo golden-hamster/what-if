@@ -2,6 +2,24 @@ package com.goldenhamster.whatif.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.goldenhamster.whatif.exception.account.AccountNotFoundException;
+import com.goldenhamster.whatif.exception.account.InsufficientBalanceException;
+import com.goldenhamster.whatif.exception.account.InsufficientLockedBalanceException;
+import com.goldenhamster.whatif.exception.asset.AssetNotFoundException;
+import com.goldenhamster.whatif.exception.auth.InvalidLoginException;
+import com.goldenhamster.whatif.exception.candle.CandleDataNotFoundException;
+import com.goldenhamster.whatif.exception.order.InvalidOrderRequestException;
+import com.goldenhamster.whatif.exception.order.InvalidOrderStateException;
+import com.goldenhamster.whatif.exception.order.OrderNotFoundException;
+import com.goldenhamster.whatif.exception.position.OpenPositionAlreadyExistsException;
+import com.goldenhamster.whatif.exception.position.OpenPositionNotFoundException;
+import com.goldenhamster.whatif.exception.simulation.SimulationAlreadyClosedException;
+import com.goldenhamster.whatif.exception.simulation.SimulationAlreadyExistsException;
+import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
+import com.goldenhamster.whatif.exception.simulation.SimulationOpenPositionExistsException;
+import com.goldenhamster.whatif.exception.simulation.SimulationPendingOrderExistsException;
+import com.goldenhamster.whatif.exception.user.DuplicateUsernameException;
+import com.goldenhamster.whatif.exception.user.UserNotFoundException;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;

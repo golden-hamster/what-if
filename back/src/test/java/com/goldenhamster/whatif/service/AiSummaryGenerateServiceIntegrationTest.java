@@ -12,7 +12,7 @@ import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.User;
-import com.goldenhamster.whatif.exception.AiReportClientException;
+import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ConflictException;
 import com.goldenhamster.whatif.exception.ForbiddenException;

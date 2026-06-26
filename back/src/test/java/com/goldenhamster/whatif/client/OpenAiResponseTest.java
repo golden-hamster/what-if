@@ -3,7 +3,7 @@ package com.goldenhamster.whatif.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.goldenhamster.whatif.exception.AiReportClientException;
+import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;

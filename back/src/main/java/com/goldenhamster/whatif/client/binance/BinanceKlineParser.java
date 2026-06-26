@@ -1,6 +1,6 @@
 package com.goldenhamster.whatif.client.binance;
 
-import com.goldenhamster.whatif.exception.InvalidCandleDataException;
+import com.goldenhamster.whatif.exception.candle.InvalidCandleDataException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;

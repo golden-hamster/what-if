@@ -1,7 +1,7 @@
 package com.goldenhamster.whatif.client;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.goldenhamster.whatif.exception.AiReportClientException;
+import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import java.util.List;
 import org.springframework.util.StringUtils;
 
