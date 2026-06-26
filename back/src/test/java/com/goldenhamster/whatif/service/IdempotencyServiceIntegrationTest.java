@@ -8,7 +8,7 @@ import com.goldenhamster.whatif.entity.IdempotencyOperation;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.idempotency.IdempotencyKeyConflictException;
 import com.goldenhamster.whatif.exception.idempotency.IdempotencyRequestProcessingException;
-import com.goldenhamster.whatif.repository.IdempotencyKeyCommandRepository;
+import com.goldenhamster.whatif.repository.IdempotencyKeyJdbcRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,7 +33,7 @@ class IdempotencyServiceIntegrationTest {
     private IdempotencyRequestHashService requestHashService;
 
     @Autowired
-    private IdempotencyKeyCommandRepository idempotencyKeyCommandRepository;
+    private IdempotencyKeyJdbcRepository idempotencyKeyJdbcRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -98,7 +98,7 @@ class IdempotencyServiceIntegrationTest {
         User user = createUser("idempotency-processing-user");
         Map<String, Object> payload = Map.of("count", 1);
         String requestHash = requestHashService.generate(IdempotencyOperation.ADVANCE_SIMULATION, payload);
-        idempotencyKeyCommandRepository.insertProcessing(
+        idempotencyKeyJdbcRepository.insertProcessing(
                 user.getId(),
                 "processing-key",
                 IdempotencyOperation.ADVANCE_SIMULATION,

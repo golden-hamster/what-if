@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
-public class IdempotencyKeyCommandRepository {
+public class IdempotencyKeyJdbcRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
