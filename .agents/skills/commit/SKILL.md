@@ -28,11 +28,27 @@ description: 구현 후 변경사항을 확인하고 Git commit을 만든다. Co
 - commit에는 현재 작업과 관련된 변경만 포함한다.
 - 사용자가 "현재 변경한 것들 커밋해줘"라고 말해도 logical unit이 여러 개면 여러 commit을 만든다.
 - 사용자가 "한 커밋으로"라고 명시하면 한 commit으로 묶을 수 있지만, 리뷰 위험이 크면 먼저 위험을 짧게 알린다.
+- logical unit은 변경 이유가 같은지만 보지 말고, 변경 계층과 리소스 경계까지 함께 본다.
+
+## Commit 분리 우선순위
+다음 기준을 위에서부터 적용해 commit 후보를 나눈다.
+
+1. agent 문서, skill, rule 변경은 애플리케이션 코드와 분리한다.
+2. DB schema migration은 애플리케이션 코드와 분리한다.
+3. 백엔드와 프론트엔드 변경은 분리한다.
+4. 같은 계층 안에서도 서로 다른 도메인 리소스는 분리한다.
+   예: `simulation` API 변경과 `order` API 변경은 별도 commit으로 만든다.
+5. 테스트는 검증하는 production 변경과 같은 commit에 둔다.
+   예: `SimulationController` 변경은 `SimulationApiE2ETest`와 함께, `OrderController` 변경은 `OrderApiE2ETest`와 함께 둔다.
+6. 한 파일에 여러 리소스 변경이 섞이면 가능한 범위에서 부분 staging으로 나눈다.
+   예: `TradingPage`에 simulation 조회 변경과 order command 변경이 함께 있으면 각각의 commit에 필요한 hunk만 stage한다.
 
 ## Commit 분리 Gate
 staging 전에 다음 질문에 하나라도 해당하면 commit을 나눈다.
 
 - agent 문서, skill, rule 변경과 애플리케이션 코드 또는 테스트 코드가 함께 있는가?
+- 백엔드 변경과 프론트엔드 변경이 함께 있는가?
+- 같은 계층 안에서 simulation, order, account, auth처럼 서로 다른 도메인 리소스 변경이 함께 있는가?
 - production code 변경과 단순 coverage 보강 test가 함께 있는가?
 - test infrastructure 변경과 실제 test case 대량 추가가 함께 있는가?
 - 서로 다른 test layer의 대량 변경이 함께 있는가?
@@ -49,6 +65,10 @@ test: 기존 repository coverage 보강
 test: E2E 테스트 인프라 추가
 feat(db): simulation 사용자 unique 제약 추가 (#123)
 feat(simulation): 내 시뮬레이션 조회 API 추가 (#123)
+refactor(simulation): 시뮬레이션 API를 id 기준으로 정리 (#123)
+refactor(order): 주문 API를 시뮬레이션 하위로 정리 (#123)
+refactor(front): 시뮬레이션 화면을 id route로 정리 (#123)
+refactor(front): 주문 요청을 시뮬레이션 하위 API로 연결 (#123)
 ```
 
 함께 둘 수 있는 예:
