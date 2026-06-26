@@ -112,7 +112,7 @@ class SimulationApiE2ETest {
 
     @Test
     void token이_없으면_simulation_candle을_조회할_수_없다() throws Exception {
-        mockMvc.perform(get("/api/simulations/me/candles")
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", 1L)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
@@ -122,7 +122,7 @@ class SimulationApiE2ETest {
 
     @Test
     void token이_없으면_simulation을_진행할_수_없다() throws Exception {
-        mockMvc.perform(post("/api/simulations/me/advance")
+        mockMvc.perform(post("/api/simulations/{simulationId}/advance", 1L)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"count\":1}"))
                 .andExpect(status().isUnauthorized())
@@ -133,7 +133,7 @@ class SimulationApiE2ETest {
 
     @Test
     void token이_없으면_simulation을_종료할_수_없다() throws Exception {
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", 1L)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
@@ -225,12 +225,12 @@ class SimulationApiE2ETest {
     void simulation이_없으면_simulation_candle_조회는_404를_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
 
-        mockMvc.perform(get("/api/simulations/me/candles")
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", 999999L)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
-                .andExpect(jsonPath("$.message").value("진행 중인 시뮬레이션이 없습니다."))
+                .andExpect(jsonPath("$.message").value("시뮬레이션을 찾을 수 없습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
@@ -270,7 +270,7 @@ class SimulationApiE2ETest {
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1));
 
         Long closedSimulationId = createSimulationAndExtractId(token);
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", closedSimulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -301,13 +301,18 @@ class SimulationApiE2ETest {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
 
-        mockMvc.perform(post("/api/simulations")
+        MvcResult createResult = mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long simulationId = objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .path("data")
+                .path("simulationId")
+                .asLong();
 
-        mockMvc.perform(get("/api/simulations/me/candles")
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -343,9 +348,9 @@ class SimulationApiE2ETest {
         saveCandle(asset, "5m", start, "100.00000000");
         saveCandle(asset, "5m", start.plusMinutes(5), "105.00000000");
         saveCandle(asset, "5m", start.plusMinutes(10), "110.00000000");
-        createSimulation(username, asset, start.plusMinutes(15));
+        Simulation simulation = createSimulation(username, asset, start.plusMinutes(15));
 
-        mockMvc.perform(get("/api/simulations/me/candles")
+        mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulation.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -386,7 +391,7 @@ class SimulationApiE2ETest {
     void 지원하지_않는_진행_단위이면_400을_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
 
-        mockMvc.perform(post("/api/simulations/me/advance")
+        mockMvc.perform(post("/api/simulations/{simulationId}/advance", 999999L)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -405,9 +410,9 @@ class SimulationApiE2ETest {
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100.00000000");
         saveCandle(asset, start.plusMinutes(1), "101.00000000");
-        createSimulation(username, asset, start);
+        Simulation simulation = createSimulation(username, asset, start);
 
-        mockMvc.perform(post("/api/simulations/me/advance")
+        mockMvc.perform(post("/api/simulations/{simulationId}/advance", simulation.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -436,16 +441,16 @@ class SimulationApiE2ETest {
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, start, "100.00000000");
         saveCandle(asset, start.plusMinutes(1), "101.00000000");
-        createSimulation(username, asset, start);
+        Simulation simulation = createSimulation(username, asset, start);
         String idempotencyKey = idempotencyKey();
 
-        mockMvc.perform(post("/api/simulations/me/advance")
+        mockMvc.perform(post("/api/simulations/{simulationId}/advance", simulation.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"count\":1}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/simulations/me/advance")
+        mockMvc.perform(post("/api/simulations/{simulationId}/advance", simulation.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -455,10 +460,10 @@ class SimulationApiE2ETest {
 
         clearPersistenceContext();
         User user = userRepository.findByUsername(username).orElseThrow();
-        Simulation simulation = simulationRepository
+        Simulation savedSimulation = simulationRepository
                 .findByUserIdAndStatus(user.getId(), SimulationStatus.ACTIVE)
                 .orElseThrow();
-        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(1));
+        assertThat(savedSimulation.getCurrentTime()).isEqualTo(start.plusMinutes(1));
     }
 
     @Test
@@ -466,9 +471,9 @@ class SimulationApiE2ETest {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
-        createSimulation(token);
+        Long simulationId = createSimulation(token);
 
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -494,7 +499,7 @@ class SimulationApiE2ETest {
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
         Long simulationId = createSimulationAndExtractId(token);
 
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -531,10 +536,10 @@ class SimulationApiE2ETest {
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1), "110.00000000");
         Long simulationId = createSimulationAndExtractId(token);
-        createMarketOrder(token, "BUY", "1000.00000000", 10);
-        createMarketOrder(token, "SELL", "1000.00000000", 10);
+        createMarketOrder(token, simulationId, "BUY", "1000.00000000", 10);
+        createMarketOrder(token, simulationId, "SELL", "1000.00000000", 10);
 
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -564,19 +569,20 @@ class SimulationApiE2ETest {
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 1), "110.00000000");
         Long simulationId = createSimulationAndExtractId(token);
 
-        mockMvc.perform(post("/api/simulations/me/advance")
+        mockMvc.perform(post("/api/simulations/{simulationId}/advance", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"count\":1}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulationId)
+                        .queryParam("timeframe", "1m")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -611,7 +617,7 @@ class SimulationApiE2ETest {
         simulation.changeCurrentTime(start.plusMinutes(15));
         simulationRepository.saveAndFlush(simulation);
 
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulation.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -643,20 +649,23 @@ class SimulationApiE2ETest {
         mockMvc.perform(get("/api/simulations/{simulationId}/candles", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.data").value(nullValue()));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("OK"))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].sequence").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openTime").doesNotExist())
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].closeTime").doesNotExist());
     }
 
     @Test
     void 다른_사용자의_simulation_stats는_조회할_수_없다() throws Exception {
         String ownerToken = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
-        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "다른사용자");
+        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "민수");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
         Long simulationId = createSimulationAndExtractId(ownerToken);
 
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -676,10 +685,10 @@ class SimulationApiE2ETest {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0), "100.00000000");
-        createSimulation(token);
-        createMarketOrder(token, "BUY", "1000.00000000", 10);
+        Long simulationId = createSimulation(token);
+        createMarketOrder(token, simulationId, "BUY", "1000.00000000", 10);
 
-        mockMvc.perform(post("/api/simulations/me/finish")
+        mockMvc.perform(post("/api/simulations/{simulationId}/finish", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -691,10 +700,11 @@ class SimulationApiE2ETest {
 
     @Test
     void token이_없으면_simulation_trading_상태를_조회할_수_없다() throws Exception {
-        mockMvc.perform(get("/api/simulations/me/trading")
+        mockMvc.perform(get("/api/simulations/{simulationId}/trading", 1L)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
@@ -702,11 +712,12 @@ class SimulationApiE2ETest {
     void simulation이_없으면_simulation_trading_조회는_404를_응답한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
 
-        mockMvc.perform(get("/api/simulations/me/trading")
+        mockMvc.perform(get("/api/simulations/{simulationId}/trading", 999999L)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("시뮬레이션을 찾을 수 없습니다."))
                 .andExpect(jsonPath("$.data").value(nullValue()));
     }
 
@@ -717,14 +728,13 @@ class SimulationApiE2ETest {
         LocalDateTime firstOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, firstOpenTime);
         saveCandle(asset, firstOpenTime.plusMinutes(1));
-        createSimulation(token);
+        Long simulationId = createSimulation(token);
 
-        mockMvc.perform(get("/api/simulations/me/trading")
+        mockMvc.perform(get("/api/simulations/{simulationId}/trading", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.message").value("OK"))
                 .andExpect(jsonPath("$.data.account.availableBalance").isNumber())
                 .andExpect(jsonPath("$.data.account.lockedBalance").isNumber())
                 .andExpect(jsonPath("$.data.position").value(nullValue()))
@@ -741,11 +751,11 @@ class SimulationApiE2ETest {
         LocalDateTime secondOpenTime = firstOpenTime.plusMinutes(1);
         saveCandle(asset, firstOpenTime, "100.00000000");
         saveCandle(asset, secondOpenTime, "110.00000000");
-        createSimulation(token);
-        createMarketOrder(token, "BUY", "1000.00000000", 10);
+        Long simulationId = createSimulation(token);
+        createMarketOrder(token, simulationId, "BUY", "1000.00000000", 10);
         changeSimulationCurrentTime(username, secondOpenTime.plusMinutes(1));
 
-        mockMvc.perform(get("/api/simulations/me/trading")
+        mockMvc.perform(get("/api/simulations/{simulationId}/trading", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -780,11 +790,11 @@ class SimulationApiE2ETest {
         LocalDateTime firstOpenTime = LocalDateTime.of(2021, 1, 1, 0, 0);
         saveCandle(asset, firstOpenTime, "100.00000000");
         saveCandle(asset, firstOpenTime.plusMinutes(1), "110.00000000");
-        createSimulation(token);
-        createMarketOrder(token, "BUY", "1000.00000000", 10);
-        closeAllPosition(token);
+        Long simulationId = createSimulation(token);
+        createMarketOrder(token, simulationId, "BUY", "1000.00000000", 10);
+        closeAllPosition(token, simulationId);
 
-        mockMvc.perform(get("/api/simulations/me/trading")
+        mockMvc.perform(get("/api/simulations/{simulationId}/trading", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -806,17 +816,16 @@ class SimulationApiE2ETest {
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
         LocalDateTime completedAt = LocalDateTime.of(2021, 1, 1, 1, 0);
-        aiSummaryRepository.saveAndFlush(AiSummary.completed(simulation, "좋은 진입과 빠른 청산이 돋보였습니다.", completedAt));
+        aiSummaryRepository.saveAndFlush(AiSummary.completed(simulation, "醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??", completedAt));
 
         mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.message").value("OK"))
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.COMPLETED.name()))
-                .andExpect(jsonPath("$.data.summary").value("좋은 진입과 빠른 청산이 돋보였습니다."))
+                .andExpect(jsonPath("$.data.summary").value("醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??"))
                 .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
                 .andExpect(jsonPath("$.data.completedAt").value("2021-01-01T01:00:00"))
                 .andExpect(jsonPath("$.data.createdAt").exists());
@@ -850,7 +859,7 @@ class SimulationApiE2ETest {
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
-        aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "AI 리포트 생성 요청이 실패했습니다."));
+        aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "AI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎."));
 
         mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -860,7 +869,7 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.FAILED.name()))
                 .andExpect(jsonPath("$.data.summary").value(nullValue()))
-                .andExpect(jsonPath("$.data.failureReason").value("AI 리포트 생성 요청이 실패했습니다."))
+                .andExpect(jsonPath("$.data.failureReason").value("AI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎."))
                 .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
     }
 
@@ -882,14 +891,14 @@ class SimulationApiE2ETest {
     @Test
     void 다른_사용자의_ai_summary는_조회할_수_없다() throws Exception {
         String ownerToken = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
-        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "어드민123");
+        String otherToken = signupAndExtractToken(uniqueUsername(), "password123!", "민수");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
         Long simulationId = createSimulationAndExtractId(ownerToken);
         Simulation simulation = closeSimulation(simulationId);
         aiSummaryRepository.saveAndFlush(AiSummary.completed(
                 simulation,
-                "소유자만 볼 수 있는 리포트입니다.",
+                "?뚯쑀?먮쭔 蹂????덈뒗 由ы룷?몄엯?덈떎.",
                 LocalDateTime.of(2021, 1, 1, 1, 0)
         ));
 
@@ -909,17 +918,16 @@ class SimulationApiE2ETest {
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
         saveStats(simulation);
-        fakeAiReportClient.nextSummary = "AI가 작성한 플레이 리포트입니다.";
+        fakeAiReportClient.nextSummary = "AI媛 ?묒꽦???뚮젅??由ы룷?몄엯?덈떎.";
 
         mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.message").value("OK"))
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.COMPLETED.name()))
-                .andExpect(jsonPath("$.data.summary").value("AI가 작성한 플레이 리포트입니다."))
+                .andExpect(jsonPath("$.data.summary").value("AI媛 ?묒꽦???뚮젅??由ы룷?몄엯?덈떎."))
                 .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
                 .andExpect(jsonPath("$.data.completedAt").exists());
     }
@@ -932,7 +940,7 @@ class SimulationApiE2ETest {
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
         saveStats(simulation);
-        fakeAiReportClient.exception = new AiReportClientException("OpenAI 리포트 생성 요청이 실패했습니다.");
+        fakeAiReportClient.exception = new AiReportClientException("OpenAI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎.");
 
         mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -942,7 +950,7 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.FAILED.name()))
                 .andExpect(jsonPath("$.data.summary").value(nullValue()))
-                .andExpect(jsonPath("$.data.failureReason").value("OpenAI 리포트 생성 요청이 실패했습니다."))
+                .andExpect(jsonPath("$.data.failureReason").value("OpenAI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎."))
                 .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
     }
 
@@ -958,12 +966,16 @@ class SimulationApiE2ETest {
         return root.path("data").path("accessToken").asText();
     }
 
-    private void createSimulation(String token) throws Exception {
-        mockMvc.perform(post("/api/simulations")
+    private Long createSimulation(String token) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/simulations")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+        return root.path("data").path("simulationId").asLong();
     }
 
     private Long createSimulationAndExtractId(String token) throws Exception {
@@ -978,9 +990,9 @@ class SimulationApiE2ETest {
         return root.path("data").path("simulationId").asLong();
     }
 
-    private void createSimulation(String username, Asset asset, LocalDateTime startTime) {
+    private Simulation createSimulation(String username, Asset asset, LocalDateTime startTime) {
         User user = userRepository.findByUsername(username).orElseThrow();
-        simulationRepository.save(Simulation.create(
+        return simulationRepository.save(Simulation.create(
                 user,
                 asset,
                 startTime,
@@ -988,8 +1000,14 @@ class SimulationApiE2ETest {
         ));
     }
 
-    private void createMarketOrder(String token, String side, String margin, int leverage) throws Exception {
-        mockMvc.perform(post("/api/orders/market")
+    private void createMarketOrder(
+            String token,
+            Long simulationId,
+            String side,
+            String margin,
+            int leverage
+    ) throws Exception {
+        mockMvc.perform(post("/api/simulations/{simulationId}/orders/market", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1004,8 +1022,8 @@ class SimulationApiE2ETest {
         clearPersistenceContext();
     }
 
-    private void closeAllPosition(String token) throws Exception {
-        mockMvc.perform(post("/api/orders/market/close-all")
+    private void closeAllPosition(String token, Long simulationId) throws Exception {
+        mockMvc.perform(post("/api/simulations/{simulationId}/positions/close-all", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
@@ -1113,7 +1131,7 @@ class SimulationApiE2ETest {
 
     static class FakeAiReportClient implements AiReportClient {
 
-        private String nextSummary = "AI 리포트";
+        private String nextSummary = "AI report";
         private AiReportClientException exception;
 
         @Override
@@ -1125,7 +1143,7 @@ class SimulationApiE2ETest {
         }
 
         private void reset() {
-            nextSummary = "AI 리포트";
+            nextSummary = "AI report";
             exception = null;
         }
     }

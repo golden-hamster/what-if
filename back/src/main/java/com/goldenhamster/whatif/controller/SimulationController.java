@@ -58,19 +58,21 @@ public class SimulationController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
-    @GetMapping("/me/candles")
+    @GetMapping(value = "/{simulationId}/candles", params = "!timeframe")
     public ResponseEntity<ApiResponse<SimulationCandlesResponse>> getSimulationCandles(
-            @AuthenticationPrincipal AuthUser authUser
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
     ) {
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(authUser.id());
+        SimulationCandlesResponse response = simulationService.getSimulationCandlesById(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
-    @GetMapping("/me/trading")
+    @GetMapping("/{simulationId}/trading")
     public ResponseEntity<ApiResponse<SimulationTradingResponse>> getSimulationTrading(
-            @AuthenticationPrincipal AuthUser authUser
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
     ) {
-        SimulationTradingResponse response = simulationService.getSimulationTradingByUserId(authUser.id());
+        SimulationTradingResponse response = simulationService.getSimulationTradingById(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
@@ -101,11 +103,11 @@ public class SimulationController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
-    @GetMapping("/{simulationId}/candles")
+    @GetMapping(value = "/{simulationId}/candles", params = "timeframe")
     public ResponseEntity<ApiResponse<SimulationHistoryCandlesResponse>> getSimulationHistoryCandles(
             @AuthenticationPrincipal AuthUser authUser,
             @PathVariable Long simulationId,
-            @RequestParam(defaultValue = "1m") String timeframe
+            @RequestParam String timeframe
     ) {
         SimulationHistoryCandlesResponse response = simulationService.getSimulationCandlesById(
                 authUser.id(),
@@ -125,24 +127,27 @@ public class SimulationController {
     }
 
     @Idempotent(operation = IdempotencyOperation.ADVANCE_SIMULATION)
-    @PostMapping("/me/advance")
+    @PostMapping("/{simulationId}/advance")
     public ResponseEntity<ApiResponse<SimulationAdvanceResponse>> advanceSimulation(
             @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId,
             @Valid @RequestBody SimulationAdvanceRequest request
     ) {
-        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(
+        SimulationAdvanceResponse response = simulationService.advanceSimulationById(
                 authUser.id(),
+                simulationId,
                 request.count()
         );
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
     @Idempotent(operation = IdempotencyOperation.FINISH_SIMULATION)
-    @PostMapping("/me/finish")
+    @PostMapping("/{simulationId}/finish")
     public ResponseEntity<ApiResponse<SimulationFinishResponse>> finishSimulation(
-            @AuthenticationPrincipal AuthUser authUser
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
     ) {
-        SimulationFinishResponse response = simulationService.finishSimulationByUserId(authUser.id());
+        SimulationFinishResponse response = simulationService.finishSimulationById(authUser.id(), simulationId);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
