@@ -37,7 +37,7 @@ export function SimulationEntryPage() {
             queryKey: activeSimulationQueryKey,
           })
           .then((existingSimulation) => {
-            navigate(`/trade/${existingSimulation.simulationId}`)
+            navigate(`/simulation/${existingSimulation.simulationId}`)
           })
           .catch(() => {
             void queryClient.invalidateQueries({ queryKey: activeSimulationQueryKey })
@@ -46,7 +46,7 @@ export function SimulationEntryPage() {
     },
     onSuccess: (simulation) => {
       queryClient.setQueryData(activeSimulationQueryKey, simulation)
-      navigate(`/trade/${simulation.simulationId}`)
+      navigate(`/simulation/${simulation.simulationId}`)
     },
   })
 
@@ -55,7 +55,7 @@ export function SimulationEntryPage() {
   const createErrorMessage = getErrorMessage(createMutation.error)
 
   function handleContinue(simulation: SimulationResponse) {
-    navigate(`/trade/${simulation.simulationId}`)
+    navigate(`/simulation/${simulation.simulationId}`)
   }
 
   return (

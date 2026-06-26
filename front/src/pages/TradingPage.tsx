@@ -9,16 +9,16 @@ import {
 } from '../shared/api/orderApi'
 import {
   activeSimulationQueryKey,
-  advanceMySimulation,
-  finishMySimulation,
-  getMySimulationCandles,
-  getMySimulationTrading,
+  advanceSimulation,
+  finishSimulation,
+  getSimulationCandles,
+  getSimulationTrading,
   getSimulation,
   getSimulationHistoryCandlesByTimeframes,
-  mySimulationCandlesQueryKey,
-  mySimulationTradingQueryKey,
+  simulationCandlesQueryKey,
   simulationDetailQueryKey,
   simulationHistoryCandlesQueryKey,
+  simulationTradingQueryKey,
   simulationTimeframes,
 } from '../shared/api/simulationApi'
 import type {
@@ -117,11 +117,19 @@ export function TradingPage() {
 
   const isHistorySimulation = simulationDetailQuery.data?.simulation.status === 'CLOSED'
   const isActiveSimulation = simulationDetailQuery.data?.simulation.status === 'ACTIVE'
+  const activeCandlesQueryKey =
+    routeSimulationId === null
+      ? ['simulation', 'invalid-candles']
+      : simulationCandlesQueryKey(routeSimulationId)
+  const activeTradingQueryKey =
+    routeSimulationId === null
+      ? ['simulation', 'invalid-trading']
+      : simulationTradingQueryKey(routeSimulationId)
 
   const activeCandlesQuery = useQuery({
-    enabled: isActiveSimulation,
-    queryFn: getMySimulationCandles,
-    queryKey: mySimulationCandlesQueryKey,
+    enabled: routeSimulationId !== null && isActiveSimulation,
+    queryFn: () => getSimulationCandles(getRequiredSimulationId(routeSimulationId)),
+    queryKey: activeCandlesQueryKey,
     retry: false,
   })
 
@@ -136,30 +144,30 @@ export function TradingPage() {
   })
 
   const activeTradingQuery = useQuery({
-    enabled: isActiveSimulation,
-    queryFn: getMySimulationTrading,
-    queryKey: mySimulationTradingQueryKey,
+    enabled: routeSimulationId !== null && isActiveSimulation,
+    queryFn: () => getSimulationTrading(getRequiredSimulationId(routeSimulationId)),
+    queryKey: activeTradingQueryKey,
     retry: false,
   })
 
   const advanceMutation = useMutation<SimulationAdvanceResponse, Error, SimulationAdvanceCount>({
-    mutationFn: advanceMySimulation,
+    mutationFn: (count) => advanceSimulation(getRequiredSimulationId(routeSimulationId), count),
     onSuccess: (response) => {
       queryClient.setQueryData<SimulationCandlesResponse>(
-        mySimulationCandlesQueryKey,
+        activeCandlesQueryKey,
         {
           candlesByTimeframe: response.candlesByTimeframe,
         },
       )
       queryClient.setQueryData<SimulationTradingResponse>(
-        mySimulationTradingQueryKey,
+        activeTradingQueryKey,
         response.trading,
       )
     },
   })
 
   const finishMutation = useMutation<SimulationFinishResponse, Error>({
-    mutationFn: finishMySimulation,
+    mutationFn: () => finishSimulation(getRequiredSimulationId(routeSimulationId)),
     onSuccess: (response) => {
       setIsFinishConfirmOpen(false)
       queryClient.setQueryData<SimulationResponse | undefined>(
@@ -170,7 +178,7 @@ export function TradingPage() {
             : { ...currentSimulation, status: response.status },
       )
       queryClient.setQueryData<SimulationTradingResponse | undefined>(
-        mySimulationTradingQueryKey,
+        activeTradingQueryKey,
         (currentTradingState) =>
           currentTradingState === undefined
             ? currentTradingState
@@ -197,14 +205,14 @@ export function TradingPage() {
         side: orderSide,
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: mySimulationTradingQueryKey })
+      void queryClient.invalidateQueries({ queryKey: activeTradingQueryKey })
     },
   })
 
   const closeAllMutation = useMutation<MarketOrderResponse, Error>({
     mutationFn: closeAllMarketPosition,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: mySimulationTradingQueryKey })
+      void queryClient.invalidateQueries({ queryKey: activeTradingQueryKey })
     },
   })
 
@@ -1073,6 +1081,14 @@ function parseSimulationId(value: string | undefined): number | null {
 
   const parsedValue = Number(value)
   return Number.isInteger(parsedValue) && parsedValue > 0 ? parsedValue : null
+}
+
+function getRequiredSimulationId(simulationId: number | null): number {
+  if (simulationId === null) {
+    throw new Error('유효하지 않은 시뮬레이션입니다.')
+  }
+
+  return simulationId
 }
 
 function toTradingResponseFromDetail(detail: SimulationDetailResponse): SimulationTradingResponse {

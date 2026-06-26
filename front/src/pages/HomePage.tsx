@@ -46,7 +46,7 @@ export function HomePage() {
   const activeSimulationId = activeSimulationQuery.data?.simulationId
   const primaryLink =
     isAuthenticated && activeSimulationId !== undefined
-      ? `/trade/${activeSimulationId}`
+      ? `/simulation/${activeSimulationId}`
       : isAuthenticated
         ? '/simulation'
         : '/auth'
