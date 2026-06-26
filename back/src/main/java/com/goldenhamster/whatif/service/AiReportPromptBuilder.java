@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
-import com.goldenhamster.whatif.exception.AiReportPromptBuildException;
+import com.goldenhamster.whatif.exception.ai.AiReportPromptBuildException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

@@ -1,8 +1,8 @@
 package com.goldenhamster.whatif.idempotency;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
-import com.goldenhamster.whatif.exception.IdempotencyResponseReadException;
-import com.goldenhamster.whatif.exception.MissingIdempotencyKeyException;
+import com.goldenhamster.whatif.exception.idempotency.IdempotencyResponseReadException;
+import com.goldenhamster.whatif.exception.idempotency.MissingIdempotencyKeyException;
 import com.goldenhamster.whatif.exception.UnauthorizedException;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.IdempotencyService;

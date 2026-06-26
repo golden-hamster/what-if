@@ -1,7 +1,7 @@
 package com.goldenhamster.whatif.entity;
 
-import com.goldenhamster.whatif.exception.InsufficientBalanceException;
-import com.goldenhamster.whatif.exception.InsufficientLockedBalanceException;
+import com.goldenhamster.whatif.exception.account.InsufficientBalanceException;
+import com.goldenhamster.whatif.exception.account.InsufficientLockedBalanceException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

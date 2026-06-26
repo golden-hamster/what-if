@@ -1,6 +1,6 @@
 package com.goldenhamster.whatif.config;
 
-import com.goldenhamster.whatif.exception.InvalidCandleDataException;
+import com.goldenhamster.whatif.exception.candle.InvalidCandleDataException;
 import java.nio.file.Path;
 
 record CandleImportTarget(

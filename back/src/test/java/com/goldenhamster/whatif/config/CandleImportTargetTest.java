@@ -3,7 +3,7 @@ package com.goldenhamster.whatif.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.goldenhamster.whatif.exception.InvalidCandleDataException;
+import com.goldenhamster.whatif.exception.candle.InvalidCandleDataException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
