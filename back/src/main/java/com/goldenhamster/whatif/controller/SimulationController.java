@@ -10,8 +10,10 @@ import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse
 import com.goldenhamster.whatif.dto.simulation.response.SimulationHistoryCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationListResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationResponse;
-import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationStatsResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingResponse;
+import com.goldenhamster.whatif.entity.IdempotencyOperation;
+import com.goldenhamster.whatif.idempotency.Idempotent;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.AiSummaryGenerateService;
 import com.goldenhamster.whatif.service.AiSummaryService;
@@ -26,8 +28,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RequiredArgsConstructor
@@ -122,15 +124,20 @@ public class SimulationController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
+    @Idempotent(operation = IdempotencyOperation.ADVANCE_SIMULATION)
     @PostMapping("/me/advance")
     public ResponseEntity<ApiResponse<SimulationAdvanceResponse>> advanceSimulation(
             @AuthenticationPrincipal AuthUser authUser,
             @Valid @RequestBody SimulationAdvanceRequest request
     ) {
-        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(authUser.id(), request.count());
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(
+                authUser.id(),
+                request.count()
+        );
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
+    @Idempotent(operation = IdempotencyOperation.FINISH_SIMULATION)
     @PostMapping("/me/finish")
     public ResponseEntity<ApiResponse<SimulationFinishResponse>> finishSimulation(
             @AuthenticationPrincipal AuthUser authUser
@@ -139,6 +146,7 @@ public class SimulationController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
+    @Idempotent(operation = IdempotencyOperation.CREATE_SIMULATION)
     @PostMapping
     public ResponseEntity<ApiResponse<SimulationResponse>> createSimulation(
             @AuthenticationPrincipal AuthUser authUser
