@@ -24,6 +24,7 @@ import {
 import type {
   SimulationAdvanceCount,
   SimulationAdvanceResponse,
+  SimulationCandleResponse,
   SimulationCandlesResponse,
   SimulationDetailResponse,
   SimulationFinishResponse,
@@ -155,9 +156,7 @@ export function TradingPage() {
     onSuccess: (response) => {
       queryClient.setQueryData<SimulationCandlesResponse>(
         activeCandlesQueryKey,
-        {
-          candlesByTimeframe: response.candlesByTimeframe,
-        },
+        (currentCandles) => mergeCandlesByTimeframe(currentCandles, response),
       )
       queryClient.setQueryData<SimulationTradingResponse>(
         activeTradingQueryKey,
@@ -1139,6 +1138,58 @@ function toFinishResponseFromDetail(detail: SimulationDetailResponse): Simulatio
     startTime: simulation.startTime,
     status: simulation.status,
   }
+}
+
+function mergeCandlesByTimeframe(
+  currentCandles: SimulationCandlesResponse | undefined,
+  nextCandles: SimulationCandlesResponse,
+): SimulationCandlesResponse {
+  if (currentCandles === undefined) {
+    return nextCandles
+  }
+
+  return {
+    candlesByTimeframe: Object.fromEntries(
+      simulationTimeframes.map((timeframe) => [
+        timeframe,
+        mergeCandleSeries(
+          currentCandles.candlesByTimeframe[timeframe] ?? [],
+          nextCandles.candlesByTimeframe[timeframe] ?? [],
+        ),
+      ]),
+    ) as Record<SimulationTimeframe, SimulationCandleResponse[]>,
+  }
+}
+
+function mergeCandleSeries(
+  currentCandles: SimulationCandleResponse[],
+  nextCandles: SimulationCandleResponse[],
+): SimulationCandleResponse[] {
+  if (currentCandles.length === 0) {
+    return nextCandles
+  }
+
+  if (nextCandles.length === 0) {
+    return currentCandles
+  }
+
+  const candlesByPosition = new Map<string, SimulationCandleResponse>()
+
+  for (const candle of currentCandles) {
+    candlesByPosition.set(getCandlePositionKey(candle), candle)
+  }
+
+  for (const candle of nextCandles) {
+    candlesByPosition.set(getCandlePositionKey(candle), candle)
+  }
+
+  return Array.from(candlesByPosition.values()).sort(
+    (first, second) => first.startSequence - second.startSequence,
+  )
+}
+
+function getCandlePositionKey(candle: SimulationCandleResponse): string {
+  return `${candle.startSequence}:${candle.endSequence}`
 }
 
 function formatPrice(value: number | string | null): string {
