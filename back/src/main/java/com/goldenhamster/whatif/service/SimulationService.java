@@ -1,5 +1,7 @@
 package com.goldenhamster.whatif.service;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
@@ -52,11 +54,13 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -194,6 +198,14 @@ public class SimulationService {
 
         processOrdersAndLiquidation(simulation, candles);
         simulation.changeCurrentTime(calculateCandleAvailableTime(candles.get(candles.size() - 1)));
+        log.info(
+                "Simulation advanced",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("requested_count", count),
+                kv("advanced_count", candles.size()),
+                kv("current_time", simulation.getCurrentTime())
+        );
 
         return SimulationAdvanceResponse.of(
                 getVisibleChartCandles(simulation),
@@ -225,6 +237,13 @@ public class SimulationService {
         BigDecimal profitRate = calculateSimulationProfitRate(finalAsset, simulation.getInitialAsset());
         simulation.finish(finalAsset, profitRate, LocalDateTime.now());
         simulationStatsService.createStats(simulation);
+        log.info(
+                "Simulation finished",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("status", simulation.getStatus()),
+                kv("ended_at", simulation.getEndTime())
+        );
 
         return SimulationFinishResponse.from(simulation);
     }
@@ -243,6 +262,12 @@ public class SimulationService {
         LocalDateTime startTime = selectRandomStartTime();
         BigDecimal initialAsset = account.getAvailableBalance();
         Simulation simulation = saveSimulation(user, asset, startTime, initialAsset);
+        log.info(
+                "Simulation created",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("asset_symbol", asset.getSymbol())
+        );
 
         return SimulationResponse.from(simulation);
     }
@@ -345,6 +370,12 @@ public class SimulationService {
 
         if (position.shouldLiquidate(candle)) {
             position.liquidate(liquidatedAt);
+            log.info(
+                    "Position liquidated",
+                    kv("simulation_id", simulation.getId()),
+                    kv("position_id", position.getId()),
+                    kv("liquidated_at", liquidatedAt)
+            );
         }
     }
 

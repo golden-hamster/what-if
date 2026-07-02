@@ -1,5 +1,7 @@
 package com.goldenhamster.whatif.service;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.response.LimitOrderResponse;
@@ -37,9 +39,11 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -105,6 +109,14 @@ public class OrderService {
                 request.margin(),
                 simulation.getCurrentTime()
         ));
+        log.info(
+                "Market order created",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("side", orderSide),
+                kv("leverage", request.leverage())
+        );
 
         return executeOrder(simulation, order, true);
     }
@@ -153,6 +165,14 @@ public class OrderService {
                 request.limitPrice(),
                 request.margin()
         ));
+        log.info(
+                "Limit order created",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("side", orderSide),
+                kv("leverage", request.leverage())
+        );
 
         return LimitOrderResponse.from(order);
     }
@@ -179,6 +199,12 @@ public class OrderService {
 
         releaseLockedBalance(userId, order.getMargin());
         order.cancel(simulation.getCurrentTime());
+        log.info(
+                "Limit order cancelled",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId())
+        );
 
         return LimitOrderResponse.from(order);
     }
@@ -237,6 +263,13 @@ public class OrderService {
                 simulation.getCurrentTime()
         );
         depositAvailableBalance(userId, closeResult.closedMargin().add(closeResult.realizedPnl()));
+        log.info(
+                "Position closed",
+                kv("user_id", userId),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("position_id", position.getId())
+        );
 
         return MarketOrderResponse.of(order, position, closeResult);
     }
@@ -255,6 +288,13 @@ public class OrderService {
     private void executeLimitOrder(Order order, Simulation simulation, LocalDateTime executedAt) {
         releaseLockedBalance(order.getUser().getId(), order.getMargin());
         order.execute(order.getLimitPrice(), executedAt);
+        log.info(
+                "Limit order executed",
+                kv("user_id", order.getUser().getId()),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("executed_at", executedAt)
+        );
         executeOrder(simulation, order, true);
     }
 
@@ -291,6 +331,14 @@ public class OrderService {
                 order.getMargin(),
                 order.getExecutedAt()
         ));
+        log.info(
+                "Position opened",
+                kv("user_id", user.getId()),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("position_id", position.getId()),
+                kv("side", positionSide)
+        );
 
         return MarketOrderResponse.of(order, position);
     }
@@ -317,6 +365,13 @@ public class OrderService {
             withdrawAvailableBalance(simulation.getUser().getId(), order.getMargin());
         }
         position.increase(order.getQuantity(), order.getExecutedPrice(), order.getLeverage(), order.getMargin());
+        log.info(
+                "Position increased",
+                kv("user_id", simulation.getUser().getId()),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("position_id", position.getId())
+        );
 
         return MarketOrderResponse.of(order, position);
     }
@@ -338,6 +393,14 @@ public class OrderService {
         depositAvailableBalance(user.getId(), closeResult.closedMargin().add(closeResult.realizedPnl()));
 
         if (order.getQuantity().compareTo(currentPositionQuantity) <= 0) {
+            log.info(
+                    "Position reduced",
+                    kv("user_id", user.getId()),
+                    kv("simulation_id", simulation.getId()),
+                    kv("order_id", order.getId()),
+                    kv("position_id", position.getId()),
+                    kv("position_status", position.getStatus())
+            );
             return MarketOrderResponse.of(order, position, closeResult);
         }
 
@@ -360,6 +423,14 @@ public class OrderService {
                 remainingMargin,
                 order.getExecutedAt()
         ));
+        log.info(
+                "Position reversed",
+                kv("user_id", user.getId()),
+                kv("simulation_id", simulation.getId()),
+                kv("order_id", order.getId()),
+                kv("closed_position_id", position.getId()),
+                kv("opened_position_id", reversedPosition.getId())
+        );
 
         return MarketOrderResponse.of(order, reversedPosition, closeResult);
     }
