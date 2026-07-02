@@ -14,7 +14,7 @@ class SecurityConfigTest {
 
     @Test
     void cors_preflight에서_Idempotency_Key_header를_허용한다() {
-        SecurityConfig securityConfig = new SecurityConfig(null, null);
+        SecurityConfig securityConfig = new SecurityConfig(null, null, null);
         MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/simulations/29/advance");
         CorsConfiguration configuration = securityConfig.corsConfigurationSource()
                 .getCorsConfiguration(request);
