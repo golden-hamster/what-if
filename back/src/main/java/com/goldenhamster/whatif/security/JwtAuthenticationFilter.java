@@ -1,5 +1,7 @@
 package com.goldenhamster.whatif.security;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -7,12 +9,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -45,6 +49,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } catch (JwtException | IllegalArgumentException exception) {
             SecurityContextHolder.clearContext();
+            log.warn(
+                    "JWT authentication failed",
+                    kv("method", request.getMethod()),
+                    kv("path", request.getRequestURI()),
+                    kv("exception", exception.getClass().getSimpleName())
+            );
             jwtAuthenticationEntryPoint.writeUnauthorized(response, INVALID_TOKEN_MESSAGE);
         }
     }
