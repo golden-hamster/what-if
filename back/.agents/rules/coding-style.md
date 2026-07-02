@@ -292,17 +292,35 @@ User user = userRepository.findById(userId)
 
 ## Logging
 - 일반 출력도 logger로 남긴다.
-- 중요한 비즈니스 이벤트와 운영상 의미 있는 상태 변화는 `info`로 남긴다.
+- 요청 추적, 예외, 성능 측정처럼 공통 관심사는 filter, exception handler, aspect에서 처리한다.
+- 중요한 비즈니스 이벤트와 운영상 의미 있는 상태 변화는 service 경계에서 `info`로 남긴다.
 - 처리된 예외, validation 실패, 인증 실패, 외부 요청 실패는 `warn`으로 남긴다.
 - 복구 불가능하거나 조사가 필요한 내부 오류는 `error`로 남긴다.
-- 로그에는 민감 정보 없는 식별자와 상태만 남긴다.
+- Repository 호출, method 실행 시간, 상세 진단 정보는 기본적으로 `debug` 또는 slow log로 제한한다.
+- 로그에는 민감 정보 없는 식별자와 상태만 남긴다. 예: `user_id`, `simulation_id`, `order_id`, `position_id`, `status`, `operation`.
+- token, password, request/response body 전문, OpenAI prompt/response 전문, 개인정보는 로그에 남기지 않는다.
+- 구조화 로그가 필요한 운영 이벤트는 `StructuredArguments.kv(...)`를 사용한다.
+- 로그 수집과 검색이 필요한 이벤트는 `event` field를 함께 남긴다. 예: `event=simulation_advanced`.
+- 모든 method 진입, DTO 변환, 단순 validation 성공, 반복 loop 내부처럼 상태 변화가 없는 로그는 남기지 않는다.
 - 예외는 복구하거나 상위로 전달하고, 운영상 추적이 필요하면 적절한 level로 기록한다.
 
 좋은 예시:
 
 ```java
-log.info("사용자 생성 완료 userId={}", userId);
-log.warn("사용자 조회 실패 userId={}", userId);
+log.info(
+        "Simulation advanced",
+        kv("event", "simulation_advanced"),
+        kv("user_id", userId),
+        kv("simulation_id", simulation.getId()),
+        kv("requested_count", count),
+        kv("advanced_count", candles.size())
+);
+
+log.warn(
+        "Handled exception",
+        kv("status", status.value()),
+        kv("exception", exception.getClass().getSimpleName())
+);
 ```
 
 ## Formatting
