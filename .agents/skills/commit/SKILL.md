@@ -34,13 +34,20 @@ description: 구현 후 변경사항을 확인하고 Git commit을 만든다. Co
 다음 기준을 위에서부터 적용해 commit 후보를 나눈다.
 
 1. agent 문서, skill, rule 변경은 애플리케이션 코드와 분리한다.
-2. DB schema migration은 애플리케이션 코드와 분리한다.
-3. 백엔드와 프론트엔드 변경은 분리한다.
-4. 같은 계층 안에서도 서로 다른 도메인 리소스는 분리한다.
+2. 의존성 변경은 애플리케이션 코드와 분리한다.
+   예: `build.gradle`, `settings.gradle`, dependency lock 파일
+3. 런타임 설정 파일 변경은 애플리케이션 코드와 분리한다.
+   예: `application.yml`, `logback-spring.xml`, profile 설정 파일
+4. DB schema migration은 애플리케이션 코드와 분리한다.
+5. 백엔드와 프론트엔드 변경은 분리한다.
+6. 공통 인프라 코드와 도메인 비즈니스 로직 변경은 분리한다.
+   예: filter, interceptor, aspect, argument resolver 같은 공통 인프라 변경은 `OrderService`, `SimulationService` 같은 도메인 로직 변경과 별도 commit으로 만든다.
+   단, 공통 인프라 코드가 별도 등록 설정 없이는 동작하지 않는 경우 해당 인프라 코드와 필수 등록 설정은 같은 commit에 둔다.
+7. 같은 계층 안에서도 서로 다른 도메인 리소스는 분리한다.
    예: `simulation` API 변경과 `order` API 변경은 별도 commit으로 만든다.
-5. 테스트는 검증하는 production 변경과 같은 commit에 둔다.
+8. 테스트는 검증하는 production 변경과 같은 commit에 둔다.
    예: `SimulationController` 변경은 `SimulationApiE2ETest`와 함께, `OrderController` 변경은 `OrderApiE2ETest`와 함께 둔다.
-6. 한 파일에 여러 리소스 변경이 섞이면 가능한 범위에서 부분 staging으로 나눈다.
+9. 한 파일에 여러 리소스 변경이 섞이면 가능한 범위에서 부분 staging으로 나눈다.
    예: `TradingPage`에 simulation 조회 변경과 order command 변경이 함께 있으면 각각의 commit에 필요한 hunk만 stage한다.
 
 ## Commit 분리 Gate
@@ -48,12 +55,15 @@ staging 전에 다음 질문에 하나라도 해당하면 commit을 나눈다.
 
 - agent 문서, skill, rule 변경과 애플리케이션 코드 또는 테스트 코드가 함께 있는가?
 - 백엔드 변경과 프론트엔드 변경이 함께 있는가?
+- 의존성 변경과 애플리케이션 코드 또는 테스트 코드가 함께 있는가?
+- 런타임 설정 파일 변경과 애플리케이션 코드 또는 테스트 코드가 함께 있는가?
+- 공통 인프라 코드와 도메인 비즈니스 로직 변경이 함께 있는가?
 - 같은 계층 안에서 simulation, order, account, auth처럼 서로 다른 도메인 리소스 변경이 함께 있는가?
 - production code 변경과 단순 coverage 보강 test가 함께 있는가?
 - test infrastructure 변경과 실제 test case 대량 추가가 함께 있는가?
 - 서로 다른 test layer의 대량 변경이 함께 있는가?
 - formatting, rename, refactor가 behavior change 또는 test addition과 함께 있는가?
-- CI/CD, 배포, 의존성, 설정 변경이 feature/test/docs 변경과 함께 있는가?
+- CI/CD 또는 배포 변경이 feature/test/docs 변경과 함께 있는가?
 - DB schema migration이 애플리케이션 feature, service logic, API 변경과 함께 있는가?
 - 삭제 파일이 있고 그 삭제가 현재 logical unit 설명만으로 충분히 설명되지 않는가?
 

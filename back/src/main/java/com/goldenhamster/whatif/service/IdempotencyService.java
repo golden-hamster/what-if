@@ -1,5 +1,7 @@
 package com.goldenhamster.whatif.service;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.dto.ApiResponse;
@@ -16,10 +18,12 @@ import com.goldenhamster.whatif.repository.IdempotencyKeyRepository;
 import java.util.Map;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -46,12 +50,23 @@ public class IdempotencyService {
         if (!idempotencyKeyJdbcRepository.insertProcessing(userId, normalizedKey, operation, requestHash)) {
             return replayOrReject(userId, normalizedKey, requestHash);
         }
+        log.info(
+                "Idempotency command accepted",
+                kv("user_id", userId),
+                kv("operation", operation)
+        );
 
         ResponseEntity<ApiResponse<T>> response = command.get();
         IdempotencyKey savedKey = idempotencyKeyRepository
                 .findByUserIdAndIdempotencyKey(userId, normalizedKey)
                 .orElseThrow(IdempotencyRequestProcessingException::new);
         savedKey.complete(response.getStatusCode().value(), writeResponse(response.getBody()));
+        log.info(
+                "Idempotency command completed",
+                kv("user_id", userId),
+                kv("operation", operation),
+                kv("response_status", response.getStatusCode().value())
+        );
 
         return response;
     }
@@ -77,11 +92,27 @@ public class IdempotencyService {
                 .findByUserIdAndIdempotencyKey(userId, idempotencyKey)
                 .orElseThrow(IdempotencyRequestProcessingException::new);
         if (!savedKey.hasSameRequestHash(requestHash)) {
+            log.warn(
+                    "Idempotency key conflict",
+                    kv("user_id", userId),
+                    kv("operation", savedKey.getOperation())
+            );
             throw new IdempotencyKeyConflictException();
         }
         if (savedKey.isProcessing()) {
+            log.warn(
+                    "Idempotency request still processing",
+                    kv("user_id", userId),
+                    kv("operation", savedKey.getOperation())
+            );
             throw new IdempotencyRequestProcessingException();
         }
+        log.info(
+                "Idempotency response replayed",
+                kv("user_id", userId),
+                kv("operation", savedKey.getOperation()),
+                kv("response_status", savedKey.getResponseStatus())
+        );
         return replay(savedKey);
     }
 

@@ -1,5 +1,7 @@
 package com.goldenhamster.whatif.service;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import com.goldenhamster.whatif.client.AiReportClient;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
@@ -25,23 +27,44 @@ public class AiSummaryGenerateService {
     public AiSummaryResponse generateSummary(Long userId, Long simulationId) {
         AiSummaryGenerationPreparation preparation = aiSummaryStateService.prepareGeneration(userId, simulationId);
         if (preparation.isCompleted()) {
+            log.info(
+                    "AI summary already completed",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId())
+            );
             return preparation.completedResponse();
         }
 
         try {
+            log.info(
+                    "AI summary generation started",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId())
+            );
             AiReportContext context = aiReportContextService.buildContext(simulationId);
             AiReportPrompt prompt = aiReportPromptBuilder.build(context);
             String summary = aiReportClient.generate(prompt);
-            return aiSummaryStateService.completeGeneration(
+            AiSummaryResponse response = aiSummaryStateService.completeGeneration(
                     preparation.aiSummaryId(),
                     summary,
                     LocalDateTime.now()
             );
+            log.info(
+                    "AI summary generation completed",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId())
+            );
+            return response;
         } catch (AiReportClientException | AiReportPromptBuildException | SimulationStatsNotFoundException exception) {
             log.warn(
-                    "AI summary generation failed. simulationId={}, aiSummaryId={}",
-                    simulationId,
-                    preparation.aiSummaryId(),
+                    "AI summary generation failed",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
             return aiSummaryStateService.failGeneration(preparation.aiSummaryId(), exception.getMessage());
