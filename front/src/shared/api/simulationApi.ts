@@ -331,14 +331,3 @@ export async function getAiSummary(simulationId: number): Promise<AiSummaryRespo
   const response = await request<AiSummaryResponse>(`/api/simulations/${simulationId}/ai-summary`)
   return response.data
 }
-
-export async function generateAiSummary(simulationId: number): Promise<AiSummaryResponse> {
-  const response = await request<AiSummaryResponse>(
-    `/api/simulations/${simulationId}/ai-summary/generate`,
-    {
-      method: 'POST',
-    },
-  )
-
-  return response.data
-}

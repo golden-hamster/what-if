@@ -1,72 +1,73 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   aiSummaryQueryKey,
-  generateAiSummary,
   getAiSummary,
   type AiSummaryResponse,
   type AiSummaryStatus,
 } from '../api/simulationApi'
 import { ApiError } from '../api/httpClient'
 
+const AI_SUMMARY_REFETCH_INTERVAL_MS = 3000
+
 interface AiSummaryPanelProps {
+  autoRefresh?: boolean
   simulationId: number
+  variant?: 'compact' | 'full'
 }
 
-export function AiSummaryPanel({ simulationId }: AiSummaryPanelProps) {
-  const queryClient = useQueryClient()
+export function AiSummaryPanel({
+  autoRefresh = true,
+  simulationId,
+  variant = 'full',
+}: AiSummaryPanelProps) {
   const summaryQuery = useQuery<AiSummaryResponse, Error>({
     queryFn: () => getAiSummary(simulationId),
     queryKey: aiSummaryQueryKey(simulationId),
+    refetchInterval: (query) => {
+      if (!autoRefresh) {
+        return false
+      }
+
+      const summary = query.state.data
+      const error = query.state.error
+
+      if (summary?.status === 'PENDING' || isNotFoundError(error)) {
+        return AI_SUMMARY_REFETCH_INTERVAL_MS
+      }
+
+      return false
+    },
     retry: false,
   })
-  const generateMutation = useMutation<AiSummaryResponse, Error>({
-    mutationFn: () => generateAiSummary(simulationId),
-    onSuccess: (response) => {
-      queryClient.setQueryData(aiSummaryQueryKey(simulationId), response)
-    },
-  })
 
-  const summary = generateMutation.data ?? summaryQuery.data ?? null
+  const summary = summaryQuery.data ?? null
   const isMissingSummary = isNotFoundError(summaryQuery.error)
   const queryErrorMessage =
     summaryQuery.isError && !isMissingSummary ? getErrorMessage(summaryQuery.error) : null
-  const generateErrorMessage = getNullableErrorMessage(generateMutation.error)
-
-  function handleGenerate() {
-    generateMutation.reset()
-    generateMutation.mutate()
-  }
+  const displayStatus = getDisplayStatus(summary, isMissingSummary)
 
   return (
-    <section className="ai-summary-panel">
+    <section className={`ai-summary-panel ai-summary-panel--${variant}`} aria-live="polite">
       <div className="ai-summary-header">
         <div>
           <span className="label">AI Report</span>
-          <h4>AI 분석</h4>
+          <h4>AI 리포트</h4>
         </div>
-        <div className="ai-summary-actions">
-          {summary !== null ? (
-            <span className="ai-summary-status" data-status={summary.status}>
-              {getStatusLabel(summary.status)}
-            </span>
-          ) : null}
-          <button
-            className="ai-summary-button"
-            disabled={generateMutation.isPending}
-            onClick={handleGenerate}
-            type="button"
-          >
-            {getButtonLabel(summary, generateMutation.isPending)}
-          </button>
-        </div>
+        {displayStatus !== null ? (
+          <span className="ai-summary-status" data-status={getStatusTone(displayStatus)}>
+            {getStatusLabel(displayStatus)}
+          </span>
+        ) : null}
       </div>
 
       {summaryQuery.isLoading ? (
-        <p className="ai-summary-muted">AI 분석 상태를 확인하는 중입니다.</p>
+        <p className="ai-summary-muted">AI 리포트 상태를 확인하는 중입니다.</p>
       ) : null}
 
       {!summaryQuery.isLoading && summary === null && isMissingSummary ? (
-        <p className="ai-summary-muted">아직 생성된 AI 분석이 없습니다.</p>
+        <p className="ai-summary-muted">
+          AI 리포트 요청을 확인하는 중입니다. 완료되면 자동으로 표시됩니다.
+        </p>
       ) : null}
 
       {queryErrorMessage !== null ? (
@@ -75,49 +76,54 @@ export function AiSummaryPanel({ simulationId }: AiSummaryPanelProps) {
         </p>
       ) : null}
 
-      {generateErrorMessage !== null ? (
-        <p className="ai-summary-error" role="alert">
-          {generateErrorMessage}
-        </p>
-      ) : null}
-
       {summary?.status === 'COMPLETED' && summary.summary !== null ? (
-        <div className="ai-summary-content">
-          <p>{summary.summary}</p>
-          <span>{formatDateTime(summary.completedAt)}</span>
-        </div>
+        variant === 'compact' ? (
+          <p className="ai-summary-muted">AI 리포트가 준비되었습니다. 결과 화면에서 확인하세요.</p>
+        ) : (
+          <div className="ai-summary-content">
+            <p>{summary.summary}</p>
+            <span>{formatDateTime(summary.completedAt)}</span>
+          </div>
+        )
       ) : null}
 
       {summary?.status === 'FAILED' ? (
         <p className="ai-summary-error" role="alert">
-          {summary.failureReason ?? 'AI 분석 생성에 실패했습니다.'}
+          {summary.failureReason ?? 'AI 리포트 생성에 실패했습니다.'}
         </p>
       ) : null}
 
       {summary?.status === 'PENDING' ? (
-        <p className="ai-summary-muted">AI 분석 생성이 아직 완료되지 않았습니다.</p>
+        <p className="ai-summary-muted">
+          AI 리포트를 생성하고 있습니다. 완료되면 자동으로 표시됩니다.
+        </p>
       ) : null}
     </section>
   )
 }
 
-function getButtonLabel(summary: AiSummaryResponse | null, isPending: boolean): string {
-  if (isPending) {
-    return '분석 생성 중'
+type AiSummaryDisplayStatus = AiSummaryStatus | 'WAITING'
+
+function getDisplayStatus(
+  summary: AiSummaryResponse | null,
+  isMissingSummary: boolean,
+): AiSummaryDisplayStatus | null {
+  if (summary !== null) {
+    return summary.status
   }
 
-  if (summary?.status === 'COMPLETED') {
-    return '다시 생성'
-  }
-
-  if (summary?.status === 'FAILED') {
-    return '다시 시도'
-  }
-
-  return 'AI 분석 생성'
+  return isMissingSummary ? 'WAITING' : null
 }
 
-function getStatusLabel(status: AiSummaryStatus): string {
+function getStatusTone(status: AiSummaryDisplayStatus): AiSummaryStatus {
+  if (status === 'WAITING') {
+    return 'PENDING'
+  }
+
+  return status
+}
+
+function getStatusLabel(status: AiSummaryDisplayStatus): string {
   if (status === 'COMPLETED') {
     return '완료'
   }
@@ -126,15 +132,15 @@ function getStatusLabel(status: AiSummaryStatus): string {
     return '실패'
   }
 
+  if (status === 'WAITING') {
+    return '대기 중'
+  }
+
   return '생성 중'
 }
 
 function isNotFoundError(error: Error | null): boolean {
   return error instanceof ApiError && error.status === 404
-}
-
-function getNullableErrorMessage(error: Error | null): string | null {
-  return error === null ? null : getErrorMessage(error)
 }
 
 function getErrorMessage(error: Error): string {
