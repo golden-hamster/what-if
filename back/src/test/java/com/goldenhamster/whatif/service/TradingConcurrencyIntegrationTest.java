@@ -275,6 +275,7 @@ class TradingConcurrencyIntegrationTest {
 
     private void cleanDatabase() {
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY FALSE");
+        jdbcTemplate.execute("TRUNCATE TABLE outbox_events");
         jdbcTemplate.execute("TRUNCATE TABLE ai_summaries");
         jdbcTemplate.execute("TRUNCATE TABLE simulation_stats");
         jdbcTemplate.execute("TRUNCATE TABLE positions");

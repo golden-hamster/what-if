@@ -27,13 +27,22 @@ public class AiSummaryStateService {
 
     @Transactional
     public AiSummaryGenerationPreparation prepareGeneration(Long userId, Long simulationId) {
+        return prepareGeneration(userId, simulationId, false);
+    }
+
+    @Transactional
+    public AiSummaryGenerationPreparation prepareGeneration(
+            Long userId,
+            Long simulationId,
+            boolean restartPending
+    ) {
         Simulation simulation = simulationRepository.findById(simulationId)
                 .orElseThrow(() -> new SimulationNotFoundException("시뮬레이션을 찾을 수 없습니다."));
         validateOwner(userId, simulation);
         validateClosed(simulation);
 
         return aiSummaryRepository.findBySimulationId(simulationId)
-                .map(this::prepareExistingSummary)
+                .map(aiSummary -> prepareExistingSummary(aiSummary, restartPending))
                 .orElseGet(() -> createPendingSummary(simulation));
     }
 
@@ -51,11 +60,11 @@ public class AiSummaryStateService {
         return AiSummaryResponse.from(aiSummary);
     }
 
-    private AiSummaryGenerationPreparation prepareExistingSummary(AiSummary aiSummary) {
+    private AiSummaryGenerationPreparation prepareExistingSummary(AiSummary aiSummary, boolean restartPending) {
         if (aiSummary.isCompleted()) {
             return AiSummaryGenerationPreparation.completed(AiSummaryResponse.from(aiSummary));
         }
-        if (aiSummary.isPending()) {
+        if (aiSummary.isPending() && !restartPending) {
             throw new AiSummaryGenerationInProgressException();
         }
 

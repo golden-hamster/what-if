@@ -25,3 +25,7 @@ openai:
   store: true
   connect-timeout: 1s
   read-timeout: 1s
+
+outbox:
+  scheduler-enabled: false
+  retry-delay: 0s

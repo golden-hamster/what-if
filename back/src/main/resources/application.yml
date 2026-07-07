@@ -28,3 +28,11 @@ openai:
   store: ${OPENAI_STORE:true}
   connect-timeout: ${OPENAI_CONNECT_TIMEOUT:10s}
   read-timeout: ${OPENAI_READ_TIMEOUT:120s}
+
+outbox:
+  scheduler-enabled: ${OUTBOX_SCHEDULER_ENABLED:true}
+  polling-delay: ${OUTBOX_POLLING_DELAY:5s}
+  batch-size: ${OUTBOX_BATCH_SIZE:10}
+  max-retry-count: ${OUTBOX_MAX_RETRY_COUNT:3}
+  retry-delay: ${OUTBOX_RETRY_DELAY:5s}
+  processing-timeout: ${OUTBOX_PROCESSING_TIMEOUT:5m}

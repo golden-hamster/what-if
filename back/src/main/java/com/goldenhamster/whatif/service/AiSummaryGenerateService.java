@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
 
 @Slf4j
 @Service
@@ -25,7 +26,23 @@ public class AiSummaryGenerateService {
     private final AiReportClient aiReportClient;
 
     public AiSummaryResponse generateSummary(Long userId, Long simulationId) {
-        AiSummaryGenerationPreparation preparation = aiSummaryStateService.prepareGeneration(userId, simulationId);
+        return generateSummary(userId, simulationId, false).response();
+    }
+
+    public AiSummaryGenerationResult generateSummaryFromOutbox(
+            Long userId,
+            Long simulationId,
+            boolean restartPending
+    ) {
+        return generateSummary(userId, simulationId, restartPending);
+    }
+
+    private AiSummaryGenerationResult generateSummary(Long userId, Long simulationId, boolean restartPending) {
+        AiSummaryGenerationPreparation preparation = aiSummaryStateService.prepareGeneration(
+                userId,
+                simulationId,
+                restartPending
+        );
         if (preparation.isCompleted()) {
             log.info(
                     "AI summary already completed",
@@ -33,7 +50,7 @@ public class AiSummaryGenerateService {
                     kv("simulation_id", simulationId),
                     kv("ai_summary_id", preparation.aiSummaryId())
             );
-            return preparation.completedResponse();
+            return AiSummaryGenerationResult.completed(preparation.completedResponse());
         }
 
         try {
@@ -57,8 +74,8 @@ public class AiSummaryGenerateService {
                     kv("simulation_id", simulationId),
                     kv("ai_summary_id", preparation.aiSummaryId())
             );
-            return response;
-        } catch (AiReportClientException | AiReportPromptBuildException | SimulationStatsNotFoundException exception) {
+            return AiSummaryGenerationResult.completed(response);
+        } catch (AiReportClientException exception) {
             log.warn(
                     "AI summary generation failed",
                     kv("user_id", userId),
@@ -67,7 +84,33 @@ public class AiSummaryGenerateService {
                     kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
-            return aiSummaryStateService.failGeneration(preparation.aiSummaryId(), exception.getMessage());
+            AiSummaryResponse response = aiSummaryStateService.failGeneration(
+                    preparation.aiSummaryId(),
+                    exception.getMessage()
+            );
+            return AiSummaryGenerationResult.failure(response, isRetryable(exception));
+        } catch (AiReportPromptBuildException | SimulationStatsNotFoundException exception) {
+            log.warn(
+                    "AI summary generation failed",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("exception", exception.getClass().getSimpleName()),
+                    exception
+            );
+            AiSummaryResponse response = aiSummaryStateService.failGeneration(
+                    preparation.aiSummaryId(),
+                    exception.getMessage()
+            );
+            return AiSummaryGenerationResult.failure(response, false);
         }
+    }
+
+    private boolean isRetryable(AiReportClientException exception) {
+        if (exception.getCause() instanceof RestClientResponseException responseException) {
+            int statusCode = responseException.getStatusCode().value();
+            return statusCode == 429 || responseException.getStatusCode().is5xxServerError();
+        }
+        return true;
     }
 }
