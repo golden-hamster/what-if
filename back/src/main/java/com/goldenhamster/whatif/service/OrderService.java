@@ -89,7 +89,7 @@ public class OrderService {
         validateActiveSimulation(simulation);
         Asset asset = simulation.getAsset();
 
-        Candle executionCandle = candleQueryService.findLatestCompletedCandleBefore(
+        Candle executionCandle = candleQueryService.findLatestCandleBefore(
                 asset.getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime()
@@ -237,7 +237,7 @@ public class OrderService {
         validateActiveSimulation(simulation);
         Position position = positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
                 .orElseThrow(OpenPositionNotFoundException::new);
-        Candle executionCandle = candleQueryService.findLatestCompletedCandleBefore(
+        Candle executionCandle = candleQueryService.findLatestCandleBefore(
                 simulation.getAsset().getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime()

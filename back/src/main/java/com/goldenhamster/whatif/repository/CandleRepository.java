@@ -23,7 +23,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
               and c.openTime between :from and :to
             order by c.openTime asc
             """)
-    List<Candle> findCandlesBetween(
+    List<Candle> findCandlesByOpenTimeBetween(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("from") LocalDateTime from,
@@ -39,7 +39,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
               and c.closeTime < :endTime
             order by c.openTime asc
             """)
-    List<Candle> findCompletedCandlesBetween(
+    List<Candle> findCandlesBetween(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("startTime") LocalDateTime startTime,
@@ -56,7 +56,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
               and c.closeTime < :endTime
             order by c.openTime asc
             """)
-    List<Candle> findCompletedCandlesOverlapping(
+    List<Candle> findCandlesOverlapping(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("startTime") LocalDateTime startTime,
@@ -113,7 +113,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             order by c.closeTime desc
             limit 1
             """)
-    Optional<Candle> findLatestCompletedCandleBefore(
+    Optional<Candle> findLatestCandleBefore(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("currentTime") LocalDateTime currentTime
@@ -127,7 +127,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
               and c.closeTime < :currentTime
             order by c.openTime desc
             """)
-    List<Candle> findRecentCompletedCandlesBefore(
+    List<Candle> findLatestCandlesBefore(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("currentTime") LocalDateTime currentTime,
@@ -157,7 +157,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
               and c.openTime >= :startTime
               and c.closeTime < :currentTime
             """)
-    long countCompletedCandlesBetween(
+    long countCandlesBetween(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
             @Param("startTime") LocalDateTime startTime,

@@ -45,7 +45,7 @@ public class IdempotencyKey extends BaseEntity {
 
     private Integer responseStatus;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String responseBody;
 
     public boolean hasSameRequestHash(String requestHash) {

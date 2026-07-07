@@ -73,6 +73,43 @@ class IdempotencyServiceIntegrationTest {
     }
 
     @Test
+    void 큰_응답도_저장하고_같은_key_요청에서_재사용한다() {
+        User user = createUser("idempotency-large-response-user");
+        AtomicInteger executionCount = new AtomicInteger();
+        Map<String, Object> payload = Map.of("count", 100);
+        String largePayload = "candle-response-".repeat(5_000);
+
+        ResponseEntity<ApiResponse<Map<String, Object>>> first = idempotencyService.execute(
+                user.getId(),
+                "large-response-key",
+                IdempotencyOperation.ADVANCE_SIMULATION,
+                payload,
+                () -> {
+                    executionCount.incrementAndGet();
+                    return ResponseEntity
+                            .status(HttpStatus.OK)
+                            .body(ApiResponse.ok(Map.of("payload", largePayload)));
+                }
+        );
+        ResponseEntity<ApiResponse<Map<String, Object>>> second = idempotencyService.execute(
+                user.getId(),
+                "large-response-key",
+                IdempotencyOperation.ADVANCE_SIMULATION,
+                payload,
+                () -> {
+                    executionCount.incrementAndGet();
+                    return ResponseEntity
+                            .status(HttpStatus.OK)
+                            .body(ApiResponse.ok(Map.of("payload", "new-response")));
+                }
+        );
+
+        assertThat(executionCount).hasValue(1);
+        assertThat(first.getBody().data().get("payload")).isEqualTo(largePayload);
+        assertThat(second.getBody().data().get("payload")).isEqualTo(largePayload);
+    }
+
+    @Test
     void 같은_key와_다른_payload는_충돌로_거부한다() {
         User user = createUser("idempotency-conflict-user");
 

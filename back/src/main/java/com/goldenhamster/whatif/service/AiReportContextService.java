@@ -82,7 +82,7 @@ public class AiReportContextService {
             Position position,
             TimeframeWindow timeframeWindow
     ) {
-        return candleQueryService.findRecentCompletedCandlesBefore(
+        return candleQueryService.findLatestCandlesBefore(
                 assetSymbol,
                 timeframeWindow.timeframe(),
                 position.getOpenedAt(),

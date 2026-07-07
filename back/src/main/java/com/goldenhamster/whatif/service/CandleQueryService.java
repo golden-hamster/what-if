@@ -20,8 +20,13 @@ public class CandleQueryService {
 
     private final CandleRepository candleRepository;
 
-    public List<Candle> findCandlesBetween(String assetSymbol, String timeframe, LocalDateTime from, LocalDateTime to) {
-        return candleRepository.findCandlesBetween(
+    public List<Candle> findCandlesByOpenTimeBetween(
+            String assetSymbol,
+            String timeframe,
+            LocalDateTime from,
+            LocalDateTime to
+    ) {
+        return candleRepository.findCandlesByOpenTimeBetween(
                 assetSymbol,
                 timeframe,
                 from,
@@ -29,13 +34,13 @@ public class CandleQueryService {
         );
     }
 
-    public List<Candle> findCompletedCandlesBetween(
+    public List<Candle> findCandlesBetween(
             String assetSymbol,
             String timeframe,
             LocalDateTime startTime,
             LocalDateTime endTime
     ) {
-        return candleRepository.findCompletedCandlesBetween(
+        return candleRepository.findCandlesBetween(
                 assetSymbol,
                 timeframe,
                 startTime,
@@ -43,13 +48,13 @@ public class CandleQueryService {
         );
     }
 
-    public List<Candle> findCompletedCandlesOverlapping(
+    public List<Candle> findCandlesOverlapping(
             String assetSymbol,
             String timeframe,
             LocalDateTime startTime,
             LocalDateTime endTime
     ) {
-        return candleRepository.findCompletedCandlesOverlapping(
+        return candleRepository.findCandlesOverlapping(
                 assetSymbol,
                 timeframe,
                 startTime,
@@ -57,14 +62,14 @@ public class CandleQueryService {
         );
     }
 
-    public List<Candle> findRecentCompletedCandlesBefore(
+    public List<Candle> findLatestCandlesBefore(
             String assetSymbol,
             String timeframe,
             LocalDateTime currentTime,
             int limit
     ) {
         List<Candle> candles = candleRepository
-                .findRecentCompletedCandlesBefore(
+                .findLatestCandlesBefore(
                         assetSymbol,
                         timeframe,
                         currentTime,
@@ -101,25 +106,25 @@ public class CandleQueryService {
         );
     }
 
-    public Optional<Candle> findLatestCompletedCandleBefore(
+    public Optional<Candle> findLatestCandleBefore(
             String assetSymbol,
             String timeframe,
             LocalDateTime currentTime
     ) {
-        return candleRepository.findLatestCompletedCandleBefore(
+        return candleRepository.findLatestCandleBefore(
                 assetSymbol,
                 timeframe,
                 currentTime
         );
     }
 
-    public long countCompletedCandlesBetween(
+    public long countCandlesBetween(
             String assetSymbol,
             String timeframe,
             LocalDateTime startTime,
             LocalDateTime currentTime
     ) {
-        return candleRepository.countCompletedCandlesBetween(
+        return candleRepository.countCandlesBetween(
                 assetSymbol,
                 timeframe,
                 startTime,
