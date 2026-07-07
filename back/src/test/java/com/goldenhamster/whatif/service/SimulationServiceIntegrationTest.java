@@ -335,32 +335,40 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
-    void 내_simulation의_current_time_이하_최근_candle을_조회한다() {
+    void active_simulation_캔들_조회는_초기_참고_캔들과_이미_공개된_캔들을_함께_복구한다() {
         User user = createUserWithAccount("user7");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
-        saveCandle(asset, start, "100");
-        saveCandle(asset, start.plusMinutes(1), "101");
-        saveCandle(asset, start.plusMinutes(2), "102");
-        saveCandle(asset, start.plusMinutes(3), "103");
-        simulationRepository.save(Simulation.create(
+        for (int i = 0; i < 110; i++) {
+            saveCandle(asset, start.minusMinutes(110L - i), String.valueOf(1000 + i));
+        }
+        for (int i = 0; i < 5; i++) {
+            saveCandle(asset, start.plusMinutes(i), String.valueOf(2000 + i));
+        }
+        saveCandle(asset, "5m", start, "5000");
+        saveCandle(asset, "5m", start.plusMinutes(5), "5005");
+        Simulation simulation = Simulation.create(
                 user,
                 asset,
-                start.plusMinutes(3),
+                start,
                 new BigDecimal("100000.00000000")
-        ));
+        );
+        simulation.changeCurrentTime(start.plusMinutes(5));
+        simulationRepository.save(simulation);
 
         SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
         List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
+        List<SimulationCandleResponse> fiveMinuteCandles = response.candlesByTimeframe().get("5m");
 
         assertThat(response.candlesByTimeframe().keySet())
                 .containsExactly("1m", "5m", "15m", "30m", "1h", "6h", "1d");
-        assertThat(oneMinuteCandles).hasSize(3);
-        assertThat(oneMinuteCandles).extracting("sequence")
-                .containsExactly(1, 2, 3);
+        assertThat(oneMinuteCandles).hasSize(105);
         assertThat(oneMinuteCandles).extracting("openPrice")
-                .containsExactly(price("100"), price("101"), price("102"));
-        assertThat(response.candlesByTimeframe().get("5m")).isEmpty();
+                .startsWith(price("1010"))
+                .endsWith(price("2000"), price("2001"), price("2002"), price("2003"), price("2004"));
+        assertThat(fiveMinuteCandles).hasSize(1);
+        assertThat(fiveMinuteCandles).extracting("openPrice")
+                .containsExactly(price("5000"));
     }
 
     @Test

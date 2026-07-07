@@ -45,6 +45,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,7 +143,7 @@ public class SimulationService {
         validateOwner(userId, simulation);
         validateClosedSimulationForHistory(simulation);
 
-        List<Candle> candles = candleRepository.findCompletedCandlesBetween(
+        List<Candle> candles = candleRepository.findCandlesBetween(
                 simulation.getAsset().getSymbol(),
                 timeframe,
                 simulation.getStartTime(),
@@ -383,12 +384,20 @@ public class SimulationService {
 
     private SimulationCandlesResponse getVisibleChartCandles(Simulation simulation) {
         String assetSymbol = simulation.getAsset().getSymbol();
-        List<Candle> baseCandles = candleQueryService.findRecentCompletedCandlesBefore(
+        List<Candle> initialCandles = candleQueryService.findLatestCandlesBefore(
                 assetSymbol,
                 BASE_TIMEFRAME,
-                simulation.getCurrentTime(),
+                simulation.getStartTime(),
                 VISIBLE_BASE_CANDLE_LIMIT
         );
+        List<Candle> revealedCandles = candleQueryService.findCandlesBetween(
+                assetSymbol,
+                BASE_TIMEFRAME,
+                simulation.getStartTime(),
+                simulation.getCurrentTime()
+        );
+        List<Candle> baseCandles = new ArrayList<>(initialCandles);
+        baseCandles.addAll(revealedCandles);
         if (baseCandles.isEmpty()) {
             throw new CandleDataNotFoundException("시뮬레이션 캔들 데이터가 없습니다.");
         }
@@ -404,7 +413,7 @@ public class SimulationService {
 
             candlesByTimeframe.put(
                     timeframe,
-                    candleQueryService.findCompletedCandlesOverlapping(
+                    candleQueryService.findCandlesOverlapping(
                             assetSymbol,
                             timeframe,
                             windowStart,
@@ -488,7 +497,7 @@ public class SimulationService {
     }
 
     private SimulationTradingPositionResponse toTradingPositionResponse(Simulation simulation, Position position) {
-        BigDecimal currentPrice = candleQueryService.findLatestCompletedCandleBefore(
+        BigDecimal currentPrice = candleQueryService.findLatestCandleBefore(
                 simulation.getAsset().getSymbol(),
                 BASE_TIMEFRAME,
                 simulation.getCurrentTime()
