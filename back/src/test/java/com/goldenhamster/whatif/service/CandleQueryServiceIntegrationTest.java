@@ -40,7 +40,12 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        List<Candle> candles = candleQueryService.findCandlesBetween("BTC", "1m", start, start.plusMinutes(1));
+        List<Candle> candles = candleQueryService.findCandlesByOpenTimeBetween(
+                "BTC",
+                "1m",
+                start,
+                start.plusMinutes(1)
+        );
 
         assertThat(candles).hasSize(2);
         assertThat(candles).extracting(Candle::getOpenTime)
@@ -63,7 +68,7 @@ class CandleQueryServiceIntegrationTest {
     }
 
     @Test
-    void current_time_이하의_최근_candle을_오름차순으로_조회한다() {
+    void current_time_이전의_최근_candle을_오름차순으로_조회한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
@@ -75,7 +80,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(3), start.plusMinutes(3).plusSeconds(59),
                 price("103"), price("104"), price("102"), price("103.5"), price("10"), price("1030")));
 
-        List<Candle> candles = candleQueryService.findRecentCompletedCandlesBefore(
+        List<Candle> candles = candleQueryService.findLatestCandlesBefore(
                 "BTC",
                 "1m",
                 start.plusMinutes(3),
@@ -88,7 +93,7 @@ class CandleQueryServiceIntegrationTest {
     }
 
     @Test
-    void current_time_이하_최근_candle은_요청한_timeframe만_조회한다() {
+    void current_time_이전의_최근_candle은_요청한_timeframe만_조회한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
@@ -100,7 +105,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "5m", start.plusMinutes(10), start.plusMinutes(15).minusSeconds(1),
                 price("210"), price("211"), price("209"), price("210.5"), price("10"), price("2100")));
 
-        List<Candle> candles = candleQueryService.findRecentCompletedCandlesBefore(
+        List<Candle> candles = candleQueryService.findLatestCandlesBefore(
                 "BTC",
                 "5m",
                 start.plusMinutes(15),
@@ -138,7 +143,7 @@ class CandleQueryServiceIntegrationTest {
     }
 
     @Test
-    void open_time_범위의_candle_개수를_계산한다() {
+    void 공개_시간_범위의_candle_개수를_계산한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
@@ -146,7 +151,7 @@ class CandleQueryServiceIntegrationTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        long count = candleQueryService.countCompletedCandlesBetween(
+        long count = candleQueryService.countCandlesBetween(
                 "BTC",
                 "1m",
                 start,

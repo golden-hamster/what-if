@@ -36,7 +36,7 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(1), start.plusMinutes(1).plusSeconds(59),
                 price("101"), price("102"), price("100"), price("101.5"), price("10"), price("1010")));
 
-        List<Candle> candles = candleRepository.findCandlesBetween(
+        List<Candle> candles = candleRepository.findCandlesByOpenTimeBetween(
                 "BTC",
                 "1m",
                 start,
@@ -103,7 +103,7 @@ class CandleRepositoryTest {
     }
 
     @Test
-    void current_time_이하의_최근_candle을_내림차순으로_조회한다() {
+    void current_time_이전의_최근_candle을_내림차순으로_조회한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
@@ -118,7 +118,7 @@ class CandleRepositoryTest {
                 price("104"), price("105"), price("103"), price("104.5"), price("10"), price("1040")));
 
         List<Candle> candles = candleRepository
-                .findRecentCompletedCandlesBefore(
+                .findLatestCandlesBefore(
                         "BTC",
                         "1m",
                         start.plusMinutes(3),
@@ -157,7 +157,7 @@ class CandleRepositoryTest {
     }
 
     @Test
-    void open_time_범위의_candle_개수를_계산한다() {
+    void 공개_시간_범위의_candle_개수를_계산한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
         candleRepository.save(Candle.create(asset, "1m", start, start.plusSeconds(59),
@@ -167,7 +167,7 @@ class CandleRepositoryTest {
         candleRepository.save(Candle.create(asset, "1m", start.plusMinutes(2), start.plusMinutes(2).plusSeconds(59),
                 price("102"), price("103"), price("101"), price("102.5"), price("10"), price("1020")));
 
-        long count = candleRepository.countCompletedCandlesBetween(
+        long count = candleRepository.countCandlesBetween(
                 "BTC",
                 "1m",
                 start,
