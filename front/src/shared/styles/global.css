@@ -662,8 +662,12 @@ h2 {
   border-top: 1px solid #2b3139;
 }
 
-.ai-summary-header,
-.ai-summary-actions {
+.ai-summary-panel--compact {
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.ai-summary-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -677,24 +681,12 @@ h2 {
   line-height: 1.35;
 }
 
-.ai-summary-actions {
-  flex: 0 0 auto;
+.ai-summary-panel--compact .ai-summary-header {
   align-items: center;
 }
 
-.ai-summary-button {
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 6px;
-  color: #181a20;
-  background: #fcd535;
-  font-size: 13px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.ai-summary-button:not(:disabled):hover {
-  background: #f0b90b;
+.ai-summary-panel--compact .ai-summary-header h4 {
+  font-size: 14px;
 }
 
 .ai-summary-status {
@@ -733,6 +725,11 @@ h2 {
 
 .ai-summary-muted {
   color: #929aa5;
+}
+
+.ai-summary-panel--compact .ai-summary-muted,
+.ai-summary-panel--compact .ai-summary-error {
+  font-size: 12px;
 }
 
 .ai-summary-error {
@@ -1053,8 +1050,8 @@ h2 {
 .simulation-result-panel {
   display: grid;
   gap: 14px;
-  width: min(1120px, calc(100% - 32px));
-  margin: 18px auto 0;
+  width: 100%;
+  margin: 18px 0 0;
   padding: 16px;
   border: 1px solid #2b3139;
   border-radius: 4px;
