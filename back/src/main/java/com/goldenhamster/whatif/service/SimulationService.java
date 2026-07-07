@@ -22,7 +22,6 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.entity.User;
-import com.goldenhamster.whatif.event.SimulationEndedEvent;
 import com.goldenhamster.whatif.exception.account.AccountNotFoundException;
 import com.goldenhamster.whatif.exception.asset.AssetNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
@@ -56,7 +55,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -93,7 +91,7 @@ public class SimulationService {
     private final CandleQueryService candleQueryService;
     private final OrderService orderService;
     private final SimulationStatsService simulationStatsService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final OutboxEventService outboxEventService;
 
     public SimulationResponse getActiveSimulationByUserId(Long userId) {
         Simulation simulation = findActiveSimulationByUserId(userId);
@@ -240,7 +238,7 @@ public class SimulationService {
         BigDecimal profitRate = calculateSimulationProfitRate(finalAsset, simulation.getInitialAsset());
         simulation.finish(finalAsset, profitRate, LocalDateTime.now());
         simulationStatsService.createStats(simulation);
-        eventPublisher.publishEvent(new SimulationEndedEvent(userId, simulation.getId()));
+        outboxEventService.createAiSummaryRequested(userId, simulation.getId());
         log.info(
                 "Simulation finished",
                 kv("user_id", userId),
