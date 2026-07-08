@@ -1,56 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="whatif"/>
     <property name="APP_ENV" value="${APP_ENV:-local}"/>
 
-    <springProfile name="default,local,dev,test">
-        <appender name="CONSOLE_TEXT" class="ch.qos.logback.core.ConsoleAppender">
-            <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} [requestId=%X{requestId}] - %msg%n%ex{full}</pattern>
-            </encoder>
-        </appender>
+    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+            <providers>
+                <timestamp>
+                    <fieldName>timestamp</fieldName>
+                </timestamp>
+                <logLevel>
+                    <fieldName>level</fieldName>
+                </logLevel>
+                <threadName>
+                    <fieldName>thread</fieldName>
+                </threadName>
+                <loggerName>
+                    <fieldName>logger</fieldName>
+                </loggerName>
+                <message/>
+                <arguments/>
+                <mdc/>
+                <stackTrace>
+                    <fieldName>exception</fieldName>
+                </stackTrace>
+                <pattern>
+                    <pattern>
+                        {
+                          "env":"${APP_ENV}"
+                        }
+                    </pattern>
+                </pattern>
+            </providers>
+        </encoder>
+    </appender>
 
+    <springProfile name="default,local">
         <logger name="com.goldenhamster.whatif" level="INFO"/>
         <logger name="org.springframework" level="INFO"/>
         <root level="INFO">
-            <appender-ref ref="CONSOLE_TEXT"/>
+            <appender-ref ref="CONSOLE_JSON"/>
         </root>
     </springProfile>
 
     <springProfile name="prod">
-        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
-            <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
-                <providers>
-                    <timestamp>
-                        <fieldName>timestamp</fieldName>
-                    </timestamp>
-                    <logLevel>
-                        <fieldName>level</fieldName>
-                    </logLevel>
-                    <threadName>
-                        <fieldName>thread</fieldName>
-                    </threadName>
-                    <loggerName>
-                        <fieldName>logger</fieldName>
-                    </loggerName>
-                    <message/>
-                    <arguments/>
-                    <mdc/>
-                    <stackTrace>
-                        <fieldName>exception</fieldName>
-                    </stackTrace>
-                    <pattern>
-                        <pattern>
-                            {
-                              "service":"${APP_NAME}",
-                              "env":"${APP_ENV}"
-                            }
-                        </pattern>
-                    </pattern>
-                </providers>
-            </encoder>
-        </appender>
-
         <logger name="com.goldenhamster.whatif" level="INFO"/>
         <logger name="org.springframework" level="WARN"/>
         <root level="INFO">
