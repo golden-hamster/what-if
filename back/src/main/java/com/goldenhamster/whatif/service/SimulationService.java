@@ -188,10 +188,11 @@ public class SimulationService {
     private SimulationAdvanceResponse advanceSimulation(Long userId, int count, Simulation simulation) {
         validateActiveSimulation(simulation);
         String assetSymbol = simulation.getAsset().getSymbol();
+        LocalDateTime previousCurrentTime = simulation.getCurrentTime();
         List<Candle> candles = candleQueryService.findNextCandlesFrom(
                 assetSymbol,
                 BASE_TIMEFRAME,
-                simulation.getCurrentTime(),
+                previousCurrentTime,
                 count
         );
         if (candles.isEmpty()) {
@@ -199,7 +200,8 @@ public class SimulationService {
         }
 
         processOrdersAndLiquidation(simulation, candles);
-        simulation.changeCurrentTime(calculateCandleAvailableTime(candles.get(candles.size() - 1)));
+        LocalDateTime nextCurrentTime = calculateCandleAvailableTime(candles.get(candles.size() - 1));
+        simulation.changeCurrentTime(nextCurrentTime);
         log.info(
                 "Simulation advanced",
                 kv("user_id", userId),
@@ -210,7 +212,7 @@ public class SimulationService {
         );
 
         return SimulationAdvanceResponse.of(
-                getVisibleChartCandles(simulation),
+                getAdvancedChartCandles(simulation, previousCurrentTime, nextCurrentTime, candles),
                 toTradingResponse(userId, simulation)
         );
     }
@@ -418,6 +420,34 @@ public class SimulationService {
                             timeframe,
                             windowStart,
                             windowEnd
+                    )
+            );
+        }
+
+        return SimulationCandlesResponse.of(simulation.getStartTime(), candlesByTimeframe);
+    }
+
+    private SimulationCandlesResponse getAdvancedChartCandles(
+            Simulation simulation,
+            LocalDateTime previousCurrentTime,
+            LocalDateTime nextCurrentTime,
+            List<Candle> baseCandles
+    ) {
+        String assetSymbol = simulation.getAsset().getSymbol();
+        Map<String, List<Candle>> candlesByTimeframe = new LinkedHashMap<>();
+        for (String timeframe : SUPPORTED_CANDLE_TIMEFRAMES) {
+            if (BASE_TIMEFRAME.equals(timeframe)) {
+                candlesByTimeframe.put(timeframe, baseCandles);
+                continue;
+            }
+
+            candlesByTimeframe.put(
+                    timeframe,
+                    candleQueryService.findCandlesOverlapping(
+                            assetSymbol,
+                            timeframe,
+                            previousCurrentTime,
+                            nextCurrentTime
                     )
             );
         }

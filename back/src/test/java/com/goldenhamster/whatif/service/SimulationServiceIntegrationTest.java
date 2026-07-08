@@ -790,7 +790,7 @@ class SimulationServiceIntegrationTest {
         assertThat(position.getStatus()).isEqualTo(PositionStatus.LIQUIDATED);
         assertThat(position.getClosedAt()).isEqualTo(start.plusMinutes(4));
         assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(6));
-        assertThat(response.candlesByTimeframe().get("1m")).hasSize(6);
+        assertThat(response.candlesByTimeframe().get("1m")).hasSize(5);
         assertThat(response.trading().position()).isNull();
     }
 
@@ -919,6 +919,38 @@ class SimulationServiceIntegrationTest {
         assertThatThrownBy(() -> simulationService.finishSimulationByUserId(user.getId()))
                 .isInstanceOf(SimulationPendingOrderExistsException.class)
                 .hasMessage("대기 중인 지정가 주문이 있어 시뮬레이션을 종료할 수 없습니다.");
+    }
+
+    @Test
+    void advance_response_contains_only_newly_revealed_candles() {
+        User user = createUserWithAccount("user-advance-delta");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        for (int i = 0; i < 10; i++) {
+            saveCandle(asset, start.plusMinutes(i), String.valueOf(100 + i));
+        }
+        saveCandle(asset, "5m", start, "500");
+        saveCandle(asset, "5m", start.plusMinutes(5), "505");
+        Simulation simulation = Simulation.create(
+                user,
+                asset,
+                start,
+                new BigDecimal("100000.00000000")
+        );
+        simulation.changeCurrentTime(start.plusMinutes(5));
+        simulationRepository.save(simulation);
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationByUserId(user.getId(), 5);
+        List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
+        List<SimulationCandleResponse> fiveMinuteCandles = response.candlesByTimeframe().get("5m");
+
+        assertThat(simulation.getCurrentTime()).isEqualTo(start.plusMinutes(10));
+        assertThat(oneMinuteCandles).hasSize(5);
+        assertThat(oneMinuteCandles).extracting("openPrice")
+                .containsExactly(price("105"), price("106"), price("107"), price("108"), price("109"));
+        assertThat(fiveMinuteCandles).hasSize(1);
+        assertThat(fiveMinuteCandles).extracting("openPrice")
+                .containsExactly(price("505"));
     }
 
     private User createUserWithAccount(String username) {
