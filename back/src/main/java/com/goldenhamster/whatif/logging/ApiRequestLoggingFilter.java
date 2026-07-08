@@ -58,13 +58,14 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
     }
 
     private void logRequest(HttpServletRequest request, int status, long durationMs) {
+        Long userId = resolveUserId();
         log.info(
                 "API request completed",
                 kv("method", request.getMethod()),
                 kv("path", request.getRequestURI()),
                 kv("status", status),
                 kv("duration_ms", durationMs),
-                kv("user_id", resolveUserId())
+                kv("user_id", userId)
         );
     }
 
