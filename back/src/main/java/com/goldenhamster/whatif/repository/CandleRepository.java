@@ -36,6 +36,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
               and c.openTime >= :startTime
+              and c.openTime < :endTime
               and c.closeTime < :endTime
             order by c.openTime asc
             """)
@@ -51,6 +52,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             from Candle c
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
+              and c.openTime >= :openTimeFrom
               and c.openTime < :endTime
               and c.closeTime >= :startTime
               and c.closeTime < :endTime
@@ -59,6 +61,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
     List<Candle> findCandlesOverlapping(
             @Param("assetSymbol") String assetSymbol,
             @Param("timeframe") String timeframe,
+            @Param("openTimeFrom") LocalDateTime openTimeFrom,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime
     );
@@ -109,8 +112,9 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             from Candle c
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
+              and c.openTime < :currentTime
               and c.closeTime < :currentTime
-            order by c.closeTime desc
+            order by c.openTime desc
             limit 1
             """)
     Optional<Candle> findLatestCandleBefore(
@@ -124,6 +128,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             from Candle c
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
+              and c.openTime < :currentTime
               and c.closeTime < :currentTime
             order by c.openTime desc
             """)
@@ -155,6 +160,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
               and c.openTime >= :startTime
+              and c.openTime < :currentTime
               and c.closeTime < :currentTime
             """)
     long countCandlesBetween(
@@ -170,6 +176,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
               and c.openTime >= :startTime
+              and c.openTime < :endTime
               and c.closeTime < :endTime
             order by c.openTime asc
             limit 1
@@ -187,6 +194,7 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
               and c.openTime >= :startTime
+              and c.openTime < :endTime
               and c.closeTime < :endTime
             order by c.openTime desc
             limit 1

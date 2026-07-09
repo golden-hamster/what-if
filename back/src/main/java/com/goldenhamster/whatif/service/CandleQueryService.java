@@ -54,9 +54,11 @@ public class CandleQueryService {
             LocalDateTime startTime,
             LocalDateTime endTime
     ) {
+        LocalDateTime openTimeFrom = startTime.minusMinutes(minutesOf(timeframe));
         return candleRepository.findCandlesOverlapping(
                 assetSymbol,
                 timeframe,
+                openTimeFrom,
                 startTime,
                 endTime
         );
@@ -147,5 +149,18 @@ public class CandleQueryService {
         }
 
         return Optional.of(new CandleTimeRange(firstCandle.get().getOpenTime(), lastCandle.get().getOpenTime()));
+    }
+
+    private long minutesOf(String timeframe) {
+        return switch (timeframe) {
+            case "1m" -> 1L;
+            case "5m" -> 5L;
+            case "15m" -> 15L;
+            case "30m" -> 30L;
+            case "1h" -> 60L;
+            case "6h" -> 360L;
+            case "1d" -> 1_440L;
+            default -> throw new IllegalArgumentException("Unsupported timeframe: " + timeframe);
+        };
     }
 }
