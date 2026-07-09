@@ -33,9 +33,20 @@ interface TradingChartProps {
 interface TradingChartData {
   candleData: CandlestickData<Time>[]
   lineData: LineData<Time>[]
-  markerData: SeriesMarker<Time>[]
   volumeData: HistogramData<Time>[]
 }
+
+interface ChartSeriesDataPoint {
+  candle: CandlestickData<Time>
+  line: LineData<Time>
+  volume: HistogramData<Time>
+}
+
+type ChartDataApplyMode = 'append' | 'reset'
+
+const appendAnimationTargetDurationMs = 700
+const appendAnimationMinDelayMs = 8
+const appendAnimationMaxDelayMs = 28
 
 const chartColors = {
   background: '#0b0e11',
@@ -54,11 +65,21 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
   const candleMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const lineMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
-  const positionPriceLinesRef = useRef<{
-    candle: IPriceLine | null
-    line: IPriceLine | null
-  }>({ candle: null, line: null })
-  const chartData = useMemo(() => getTradingChartData(candles, orders), [candles, orders])
+  const chartStateRef = useRef<{
+    positionPriceLines: {
+      candle: IPriceLine | null
+      line: IPriceLine | null
+    }
+    previousCandles: SimulationCandleResponse[] | null
+    renderedCandleCount: number
+    appendAnimationTimerId: number | null
+  }>({
+    appendAnimationTimerId: null,
+    positionPriceLines: { candle: null, line: null },
+    previousCandles: null,
+    renderedCandleCount: 0,
+  })
+  const markerData = useMemo(() => getTradeMarkers(candles, orders), [candles, orders])
 
   useEffect(() => {
     if (containerRef.current === null) {
@@ -182,6 +203,7 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
     lineMarkersRef.current = lineMarkers
 
     return () => {
+      cancelAppendAnimation(chartStateRef.current)
       chart.remove()
       chartRef.current = null
       candleSeriesRef.current = null
@@ -189,7 +211,12 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
       volumeSeriesRef.current = null
       candleMarkersRef.current = null
       lineMarkersRef.current = null
-      positionPriceLinesRef.current = { candle: null, line: null }
+      chartStateRef.current = {
+        appendAnimationTimerId: null,
+        positionPriceLines: { candle: null, line: null },
+        previousCandles: null,
+        renderedCandleCount: 0,
+      }
     }
   }, [])
 
@@ -212,15 +239,23 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
       return
     }
 
-    candleSeries.setData(chartData.candleData)
-    lineSeries.setData(chartData.lineData)
-    volumeSeries.setData(chartData.volumeData)
-    candleMarkers.setMarkers(chartData.markerData)
-    lineMarkers.setMarkers(chartData.markerData)
+    const applyMode = applyChartData(
+      candleSeries,
+      lineSeries,
+      volumeSeries,
+      chartStateRef.current,
+      candles,
+    )
+
+    candleMarkers.setMarkers(markerData)
+    lineMarkers.setMarkers(markerData)
     candleSeries.applyOptions({ visible: mode === 'candle' })
     lineSeries.applyOptions({ visible: mode === 'line' })
-    chart.timeScale().fitContent()
-  }, [chartData, mode])
+    if (applyMode === 'reset') {
+      chart.timeScale().fitContent()
+    }
+    chartStateRef.current.previousCandles = candles
+  }, [candles, markerData, mode])
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current
@@ -230,8 +265,8 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
       return
     }
 
-    removePositionPriceLines(candleSeries, lineSeries, positionPriceLinesRef.current)
-    positionPriceLinesRef.current = { candle: null, line: null }
+    removePositionPriceLines(candleSeries, lineSeries, chartStateRef.current.positionPriceLines)
+    chartStateRef.current.positionPriceLines = { candle: null, line: null }
 
     if (position === null) {
       return
@@ -254,7 +289,7 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
       title: `${position.side} Entry`,
     }
 
-    positionPriceLinesRef.current = {
+    chartStateRef.current.positionPriceLines = {
       candle: candleSeries.createPriceLine(priceLineOptions),
       line: lineSeries.createPriceLine(priceLineOptions),
     }
@@ -269,48 +304,179 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
   )
 }
 
-function getTradingChartData(
-  candles: SimulationCandleResponse[],
-  orders: SimulationTradingOrderResponse[],
-): TradingChartData {
+function getTradingChartData(candles: SimulationCandleResponse[]): TradingChartData {
   const candleData: CandlestickData<Time>[] = []
   const lineData: LineData<Time>[] = []
   const volumeData: HistogramData<Time>[] = []
-  const markerData = getTradeMarkers(candles, orders)
 
   for (let index = 0; index < candles.length; index += 1) {
-    const candle = candles[index]
-    const time = (index + 1) as Time
-    const open = toNumber(candle.openPrice)
-    const high = toNumber(candle.highPrice)
-    const low = toNumber(candle.lowPrice)
-    const close = toNumber(candle.closePrice)
-    const isPositive = close >= open
-
-    candleData.push({
-      close,
-      high,
-      low,
-      open,
-      time,
-    })
-    lineData.push({
-      time,
-      value: close,
-    })
-    volumeData.push({
-      color: isPositive ? 'rgba(14, 203, 129, 0.5)' : 'rgba(246, 70, 93, 0.5)',
-      time,
-      value: toNumber(candle.volume),
-    })
+    const chartPoint = toChartSeriesDataPoint(candles[index], index)
+    candleData.push(chartPoint.candle)
+    lineData.push(chartPoint.line)
+    volumeData.push(chartPoint.volume)
   }
 
   return {
     candleData,
     lineData,
-    markerData,
     volumeData,
   }
+}
+
+function toChartSeriesDataPoint(
+  candle: SimulationCandleResponse,
+  index: number,
+): ChartSeriesDataPoint {
+  const time = (index + 1) as Time
+  const open = toNumber(candle.openPrice)
+  const high = toNumber(candle.highPrice)
+  const low = toNumber(candle.lowPrice)
+  const close = toNumber(candle.closePrice)
+  const isPositive = close >= open
+
+  return {
+    candle: {
+      close,
+      high,
+      low,
+      open,
+      time,
+    },
+    line: {
+      time,
+      value: close,
+    },
+    volume: {
+      color: isPositive ? 'rgba(14, 203, 129, 0.5)' : 'rgba(246, 70, 93, 0.5)',
+      time,
+      value: toNumber(candle.volume),
+    },
+  }
+}
+
+function applyChartData(
+  candleSeries: ISeriesApi<'Candlestick'>,
+  lineSeries: ISeriesApi<'Line'>,
+  volumeSeries: ISeriesApi<'Histogram'>,
+  chartState: {
+    appendAnimationTimerId: number | null
+    previousCandles: SimulationCandleResponse[] | null
+    renderedCandleCount: number
+  },
+  nextCandles: SimulationCandleResponse[],
+): ChartDataApplyMode {
+  const previousCandles = chartState.previousCandles
+
+  if (!canAppendCandles(previousCandles, nextCandles)) {
+    cancelAppendAnimation(chartState)
+    const nextChartData = getTradingChartData(nextCandles)
+    candleSeries.setData(nextChartData.candleData)
+    lineSeries.setData(nextChartData.lineData)
+    volumeSeries.setData(nextChartData.volumeData)
+    chartState.renderedCandleCount = nextCandles.length
+    return 'reset'
+  }
+
+  if (nextCandles.length <= chartState.renderedCandleCount) {
+    return 'append'
+  }
+
+  animateAppendedCandles(
+    candleSeries,
+    lineSeries,
+    volumeSeries,
+    chartState,
+    nextCandles,
+    chartState.renderedCandleCount,
+  )
+
+  return 'append'
+}
+
+function animateAppendedCandles(
+  candleSeries: ISeriesApi<'Candlestick'>,
+  lineSeries: ISeriesApi<'Line'>,
+  volumeSeries: ISeriesApi<'Histogram'>,
+  chartState: {
+    appendAnimationTimerId: number | null
+    renderedCandleCount: number
+  },
+  nextCandles: SimulationCandleResponse[],
+  startIndex: number,
+) {
+  cancelAppendAnimation(chartState)
+
+  const appendCount = nextCandles.length - startIndex
+  if (appendCount <= 0) {
+    return
+  }
+
+  const delayMs = getAppendAnimationDelayMs(appendCount)
+  let nextIndex = startIndex
+
+  const appendNextCandle = () => {
+    const chartPoint = toChartSeriesDataPoint(nextCandles[nextIndex], nextIndex)
+    candleSeries.update(chartPoint.candle)
+    lineSeries.update(chartPoint.line)
+    volumeSeries.update(chartPoint.volume)
+    nextIndex += 1
+    chartState.renderedCandleCount = nextIndex
+
+    if (nextIndex >= nextCandles.length) {
+      chartState.appendAnimationTimerId = null
+      return
+    }
+
+    chartState.appendAnimationTimerId = window.setTimeout(appendNextCandle, delayMs)
+  }
+
+  appendNextCandle()
+}
+
+function cancelAppendAnimation(chartState: { appendAnimationTimerId: number | null }) {
+  if (chartState.appendAnimationTimerId === null) {
+    return
+  }
+
+  window.clearTimeout(chartState.appendAnimationTimerId)
+  chartState.appendAnimationTimerId = null
+}
+
+function getAppendAnimationDelayMs(appendCount: number): number {
+  return Math.min(
+    appendAnimationMaxDelayMs,
+    Math.max(appendAnimationMinDelayMs, appendAnimationTargetDurationMs / appendCount),
+  )
+}
+
+function canAppendCandles(
+  previousCandles: SimulationCandleResponse[] | null,
+  nextCandles: SimulationCandleResponse[],
+): previousCandles is SimulationCandleResponse[] {
+  if (previousCandles === null || previousCandles.length === 0) {
+    return false
+  }
+
+  if (nextCandles.length < previousCandles.length) {
+    return false
+  }
+
+  const previousFirstCandle = previousCandles[0]
+  const nextFirstCandle = nextCandles[0]
+  const previousLastCandle = previousCandles[previousCandles.length - 1]
+  const nextPreviousLastCandle = nextCandles[previousCandles.length - 1]
+
+  return (
+    isSameCandlePosition(previousFirstCandle, nextFirstCandle) &&
+    isSameCandlePosition(previousLastCandle, nextPreviousLastCandle)
+  )
+}
+
+function isSameCandlePosition(
+  left: SimulationCandleResponse,
+  right: SimulationCandleResponse,
+): boolean {
+  return left.startSequence === right.startSequence && left.endSequence === right.endSequence
 }
 
 function getTradeMarkers(
