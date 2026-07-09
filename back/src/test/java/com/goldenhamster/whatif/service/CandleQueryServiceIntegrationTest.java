@@ -143,6 +143,31 @@ class CandleQueryServiceIntegrationTest {
     }
 
     @Test
+    void timeframe_길이만큼_open_time_하한을_보정해서_겹치는_candle을_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        candleRepository.save(Candle.create(asset, "5m", start.minusMinutes(5), start.minusSeconds(1),
+                price("95"), price("96"), price("94"), price("95.5"), price("10"), price("950")));
+        candleRepository.save(Candle.create(asset, "5m", start, start.plusMinutes(5).minusSeconds(1),
+                price("100"), price("101"), price("99"), price("100.5"), price("10"), price("1000")));
+        candleRepository.save(Candle.create(asset, "5m", start.plusMinutes(5), start.plusMinutes(10).minusSeconds(1),
+                price("105"), price("106"), price("104"), price("105.5"), price("10"), price("1050")));
+        candleRepository.save(Candle.create(asset, "5m", start.plusMinutes(10), start.plusMinutes(15).minusSeconds(1),
+                price("110"), price("111"), price("109"), price("110.5"), price("10"), price("1100")));
+
+        List<Candle> candles = candleQueryService.findCandlesOverlapping(
+                "BTC",
+                "5m",
+                start.plusMinutes(4),
+                start.plusMinutes(10)
+        );
+
+        assertThat(candles).hasSize(2);
+        assertThat(candles).extracting(Candle::getOpenTime)
+                .containsExactly(start, start.plusMinutes(5));
+    }
+
+    @Test
     void 공개_시간_범위의_candle_개수를_계산한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
