@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public record AiReportPositionContext(
-        Long positionId,
+        int tradeNumber,
         PositionSide side,
         BigDecimal quantity,
         BigDecimal entryPrice,
@@ -24,9 +24,13 @@ public record AiReportPositionContext(
         List<AiReportMarketContext> marketContexts
 ) {
 
-    public static AiReportPositionContext of(Position position, List<AiReportMarketContext> marketContexts) {
+    public static AiReportPositionContext of(
+            int tradeNumber,
+            Position position,
+            List<AiReportMarketContext> marketContexts
+    ) {
         return new AiReportPositionContext(
-                position.getId(),
+                tradeNumber,
                 position.getSide(),
                 position.getQuantity(),
                 position.getEntryPrice(),

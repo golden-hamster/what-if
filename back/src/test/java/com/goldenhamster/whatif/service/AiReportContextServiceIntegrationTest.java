@@ -3,8 +3,10 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.goldenhamster.whatif.dto.ai.AiReportCandleContext;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
 import com.goldenhamster.whatif.dto.ai.AiReportMarketContext;
+import com.goldenhamster.whatif.dto.ai.AiReportPositionContext;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Position;
@@ -96,6 +98,9 @@ class AiReportContextServiceIntegrationTest {
                 .collect(Collectors.toMap(AiReportMarketContext::timeframe, Function.identity()));
         assertThat(marketContextByTimeframe).containsOnlyKeys("1m", "5m", "15m", "30m", "1h", "6h", "1d");
         assertThat(marketContextByTimeframe.get("1m").candles()).hasSize(30);
+        assertThat(marketContextByTimeframe.get("1m").candles())
+                .extracting(AiReportCandleContext::openTime)
+                .isSorted();
         assertThat(marketContextByTimeframe.get("5m").candles()).hasSize(24);
         assertThat(marketContextByTimeframe.get("15m").candles()).hasSize(16);
         assertThat(marketContextByTimeframe.get("30m").candles()).hasSize(12);
@@ -152,6 +157,45 @@ class AiReportContextServiceIntegrationTest {
         assertThat(marketContextByTimeframe.get("5m").candles()).isEmpty();
     }
 
+    @Test
+    void AI_report_거래_번호는_포지션_ID가_아니라_진입_시간순으로_부여한다() {
+        User user = userRepository.save(User.create("ai-context-trade-number-user", "password", "닉네임"));
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        LocalDateTime firstOpenedAt = start.plusDays(1);
+        LocalDateTime secondOpenedAt = firstOpenedAt.plusHours(1);
+        Simulation simulation = saveClosedSimulation(
+                user,
+                asset,
+                start,
+                secondOpenedAt.plusHours(1)
+        );
+        saveStats(simulation, 2);
+        saveClosedPosition(
+                user,
+                asset,
+                simulation,
+                secondOpenedAt,
+                secondOpenedAt.plusMinutes(10)
+        );
+        saveClosedPosition(
+                user,
+                asset,
+                simulation,
+                firstOpenedAt,
+                firstOpenedAt.plusMinutes(10)
+        );
+
+        AiReportContext context = aiReportContextService.buildContext(simulation.getId());
+
+        assertThat(context.positions())
+                .extracting(AiReportPositionContext::tradeNumber)
+                .containsExactly(1, 2);
+        assertThat(context.positions())
+                .extracting(AiReportPositionContext::openedAt)
+                .containsExactly(firstOpenedAt, secondOpenedAt);
+    }
+
     private Simulation saveClosedSimulation(User user, Asset asset, LocalDateTime start, LocalDateTime end) {
         Simulation simulation = simulationRepository.save(Simulation.create(
                 user,
@@ -165,12 +209,16 @@ class AiReportContextServiceIntegrationTest {
     }
 
     private void saveStats(Simulation simulation) {
+        saveStats(simulation, 1);
+    }
+
+    private void saveStats(Simulation simulation, int tradeCount) {
         simulationStatsRepository.save(SimulationStats.create(
                 simulation,
-                1,
-                1,
+                tradeCount,
+                tradeCount,
                 0,
-                1,
+                tradeCount,
                 0,
                 0,
                 10,

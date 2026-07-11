@@ -17,6 +17,7 @@ import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import java.util.List;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,10 +54,14 @@ public class AiReportContextService {
         return new AiReportContext(
                 AiReportSimulationContext.from(simulation),
                 AiReportStatsContext.from(stats),
-                positions.stream()
-                        .map(position -> AiReportPositionContext.of(
-                                position,
-                                buildMarketContexts(simulation.getAsset().getSymbol(), position)
+                IntStream.range(0, positions.size())
+                        .mapToObj(index -> AiReportPositionContext.of(
+                                index + 1,
+                                positions.get(index),
+                                buildMarketContexts(
+                                        simulation.getAsset().getSymbol(),
+                                        positions.get(index)
+                                )
                         ))
                         .toList()
         );

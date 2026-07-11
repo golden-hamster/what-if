@@ -1,11 +1,16 @@
 package com.goldenhamster.whatif.client;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.config.OpenAiProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -15,6 +20,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class OpenAiReportClient implements AiReportClient {
 
     private static final String RESPONSES_PATH = "/v1/responses";
@@ -28,6 +34,7 @@ public class OpenAiReportClient implements AiReportClient {
         validateConfiguration();
 
         try {
+            long startedAt = System.nanoTime();
             OpenAiResponse response = openAiRestClient.post()
                     .uri(RESPONSES_PATH)
                     .accept(MediaType.APPLICATION_JSON)
@@ -39,10 +46,13 @@ public class OpenAiReportClient implements AiReportClient {
                     ))
                     .retrieve()
                     .body(OpenAiResponse.class);
+            long durationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
             if (response == null) {
                 throw new AiReportClientException("OpenAI 응답이 비어 있습니다.");
             }
-            return response.extractOutputText();
+            String outputText = response.extractOutputText();
+            logCompletedResponse(prompt, response, outputText, durationMillis);
+            return outputText;
         } catch (RestClientResponseException exception) {
             throw new AiReportClientException(buildResponseExceptionMessage(exception), exception);
         } catch (RestClientException exception) {
@@ -92,5 +102,36 @@ public class OpenAiReportClient implements AiReportClient {
             return "OpenAI 연결에 실패했습니다. " + exception.getMessage();
         }
         return "OpenAI 연결에 실패했습니다.";
+    }
+
+    private void logCompletedResponse(
+            AiReportPrompt prompt,
+            OpenAiResponse response,
+            String outputText,
+            long durationMillis
+    ) {
+        OpenAiResponse.OpenAiUsage usage = response.usage();
+        String responseModel = StringUtils.hasText(response.model())
+                ? response.model()
+                : properties.model();
+        int promptCharacters = prompt.instructions().length() + prompt.input().length();
+        int promptBytes = prompt.instructions().getBytes(StandardCharsets.UTF_8).length
+                + prompt.input().getBytes(StandardCharsets.UTF_8).length;
+
+        log.info(
+                "OpenAI response completed",
+                kv("event", "openai_response_completed"),
+                kv("openai_response_id", response.id()),
+                kv("model", responseModel),
+                kv("duration_ms", durationMillis),
+                kv("prompt_chars", promptCharacters),
+                kv("prompt_bytes", promptBytes),
+                kv("input_tokens", usage == null ? null : usage.inputTokens()),
+                kv("cached_tokens", usage == null ? null : usage.cachedTokens()),
+                kv("output_tokens", usage == null ? null : usage.outputTokens()),
+                kv("reasoning_tokens", usage == null ? null : usage.reasoningTokens()),
+                kv("total_tokens", usage == null ? null : usage.totalTokens()),
+                kv("response_chars", outputText.length())
+        );
     }
 }

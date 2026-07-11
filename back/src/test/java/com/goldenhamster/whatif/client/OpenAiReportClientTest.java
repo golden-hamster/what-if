@@ -10,15 +10,21 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.goldenhamster.whatif.config.OpenAiProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.util.Arrays;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -31,6 +37,8 @@ class OpenAiReportClientTest {
 
     private MockRestServiceServer server;
     private OpenAiReportClient client;
+    private Logger clientLogger;
+    private ListAppender<ILoggingEvent> logAppender;
 
     @BeforeEach
     void setUp() {
@@ -50,6 +58,16 @@ class OpenAiReportClientTest {
                         Duration.ofSeconds(1)
                 )
         );
+        clientLogger = (Logger) LoggerFactory.getLogger(OpenAiReportClient.class);
+        logAppender = new ListAppender<>();
+        logAppender.start();
+        clientLogger.addAppender(logAppender);
+    }
+
+    @AfterEach
+    void tearDown() {
+        clientLogger.detachAppender(logAppender);
+        logAppender.stop();
     }
 
     @Test
@@ -62,11 +80,56 @@ class OpenAiReportClientTest {
                 .andExpect(content().json("""
                         {
                           "model": "gpt-5-mini",
-                          "instructions": "instructions",
-                          "input": "input",
+                          "instructions": "지시",
+                          "input": "입력",
                           "store": true
                         }
                         """))
+                .andRespond(withSuccess("""
+                        {
+                          "id": "resp_test",
+                          "model": "gpt-5-mini-2025-08-07",
+                          "output_text": "AI 리포트",
+                          "usage": {
+                            "input_tokens": 29293,
+                            "input_tokens_details": {
+                              "cached_tokens": 1024
+                            },
+                            "output_tokens": 2048,
+                            "output_tokens_details": {
+                              "reasoning_tokens": 512
+                            },
+                            "total_tokens": 31341
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        String summary = client.generate(new AiReportPrompt("지시", "입력"));
+
+        assertThat(summary).isEqualTo("AI 리포트");
+        assertThat(logAppender.list).hasSize(1);
+        assertThat(structuredArguments(logAppender.list.get(0)))
+                .contains(
+                        "event=openai_response_completed",
+                        "openai_response_id=resp_test",
+                        "model=gpt-5-mini-2025-08-07",
+                        "prompt_chars=4",
+                        "prompt_bytes=12",
+                        "input_tokens=29293",
+                        "cached_tokens=1024",
+                        "output_tokens=2048",
+                        "reasoning_tokens=512",
+                        "total_tokens=31341",
+                        "response_chars=6"
+                )
+                .anyMatch(argument -> argument.startsWith("duration_ms="));
+        server.verify();
+    }
+
+    @Test
+    void usage가_없는_응답도_리포트를_반환하고_누락된_계측값은_null로_남긴다() {
+        server.expect(requestTo("https://api.openai.com/v1/responses"))
+                .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess("""
                         {
                           "output_text": "AI 리포트"
@@ -76,6 +139,16 @@ class OpenAiReportClientTest {
         String summary = client.generate(new AiReportPrompt("instructions", "input"));
 
         assertThat(summary).isEqualTo("AI 리포트");
+        assertThat(logAppender.list).hasSize(1);
+        assertThat(structuredArguments(logAppender.list.get(0)))
+                .contains(
+                        "model=gpt-5-mini",
+                        "input_tokens=null",
+                        "cached_tokens=null",
+                        "output_tokens=null",
+                        "reasoning_tokens=null",
+                        "total_tokens=null"
+                );
         server.verify();
     }
 
@@ -126,5 +199,11 @@ class OpenAiReportClientTest {
                 .isInstanceOf(AiReportClientException.class)
                 .hasMessage("OpenAI 연결에 실패했습니다. Read timed out");
         server.verify();
+    }
+
+    private String[] structuredArguments(ILoggingEvent event) {
+        return Arrays.stream(event.getArgumentArray())
+                .map(Object::toString)
+                .toArray(String[]::new);
     }
 }
