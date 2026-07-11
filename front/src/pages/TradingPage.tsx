@@ -533,6 +533,7 @@ export function TradingPage() {
                       mode={chartMode}
                       orders={tradingOrders}
                       position={currentPosition}
+                      revealedStartTime={isSimulationClosed ? (finishResult?.startTime ?? null) : null}
                     />
                   </Suspense>
                 ) : (

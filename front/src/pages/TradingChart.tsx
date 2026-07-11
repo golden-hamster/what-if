@@ -28,6 +28,7 @@ interface TradingChartProps {
   mode: 'candle' | 'line'
   orders: SimulationTradingOrderResponse[]
   position: SimulationTradingPositionResponse | null
+  revealedStartTime: string | null
 }
 
 interface TradingChartData {
@@ -42,11 +43,17 @@ interface ChartSeriesDataPoint {
   volume: HistogramData<Time>
 }
 
+interface TimeAxisContext {
+  candles: SimulationCandleResponse[]
+  revealedStartTime: string | null
+}
+
 type ChartDataApplyMode = 'append' | 'reset'
 
 const appendAnimationTargetDurationMs = 700
 const appendAnimationMinDelayMs = 8
 const appendAnimationMaxDelayMs = 28
+const millisecondsPerMinute = 60_000
 
 const chartColors = {
   background: '#0b0e11',
@@ -57,7 +64,13 @@ const chartColors = {
   up: '#0ecb81',
 }
 
-export function TradingChart({ candles, mode, orders, position }: TradingChartProps) {
+export function TradingChart({
+  candles,
+  mode,
+  orders,
+  position,
+  revealedStartTime,
+}: TradingChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
@@ -79,7 +92,13 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
     previousCandles: null,
     renderedCandleCount: 0,
   })
+  const timeAxisContextRef = useRef<TimeAxisContext>({ candles, revealedStartTime })
+  const usesDateTimeAxis = toWallClockTimestampMs(revealedStartTime) !== null
   const markerData = useMemo(() => getTradeMarkers(candles, orders), [candles, orders])
+
+  useEffect(() => {
+    timeAxisContextRef.current = { candles, revealedStartTime }
+  }, [candles, revealedStartTime])
 
   useEffect(() => {
     if (containerRef.current === null) {
@@ -97,7 +116,7 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
         vertLine: {
           color: 'rgba(234, 236, 239, 0.22)',
           labelBackgroundColor: chartColors.background,
-          labelVisible: false,
+          labelVisible: usesDateTimeAxis,
         },
       },
       grid: {
@@ -131,6 +150,12 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
         fontSize: 12,
         textColor: chartColors.muted,
       },
+      localization: {
+        timeFormatter: (time: Time) =>
+          usesDateTimeAxis
+            ? formatChartCrosshairDateTime(time, timeAxisContextRef.current)
+            : String(time),
+      },
       leftPriceScale: {
         visible: false,
       },
@@ -150,7 +175,10 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
         fixRightEdge: false,
         rightOffset: 8,
         secondsVisible: false,
-        tickMarkFormatter: (time: Time) => String(time),
+        tickMarkFormatter: (time: Time) =>
+          usesDateTimeAxis
+            ? formatChartTickDateTime(time, timeAxisContextRef.current)
+            : String(time),
         timeVisible: false,
       },
     })
@@ -218,7 +246,7 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
         renderedCandleCount: 0,
       }
     }
-  }, [])
+  }, [usesDateTimeAxis])
 
   useEffect(() => {
     const chart = chartRef.current
@@ -255,7 +283,7 @@ export function TradingChart({ candles, mode, orders, position }: TradingChartPr
       chart.timeScale().fitContent()
     }
     chartStateRef.current.previousCandles = candles
-  }, [candles, markerData, mode])
+  }, [candles, markerData, mode, usesDateTimeAxis])
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current
@@ -519,6 +547,86 @@ function findCandleTimeByExecutedSequence(
   )
 
   return candleIndex < 0 ? null : ((candleIndex + 1) as Time)
+}
+
+function formatChartTickDateTime(time: Time, context: TimeAxisContext): string {
+  const timestampMs = getCandleWallClockTimestampMs(time, context)
+  if (timestampMs === null) {
+    return String(time)
+  }
+
+  const date = new Date(timestampMs)
+  const hour = date.getUTCHours()
+  const minute = date.getUTCMinutes()
+
+  return hour === 0 && minute === 0
+    ? `${padTwoDigits(date.getUTCMonth() + 1)}.${padTwoDigits(date.getUTCDate())}`
+    : `${padTwoDigits(hour)}:${padTwoDigits(minute)}`
+}
+
+function formatChartCrosshairDateTime(time: Time, context: TimeAxisContext): string {
+  const timestampMs = getCandleWallClockTimestampMs(time, context)
+  if (timestampMs === null) {
+    return String(time)
+  }
+
+  const date = new Date(timestampMs)
+  return `${date.getUTCFullYear()}.${padTwoDigits(date.getUTCMonth() + 1)}.${padTwoDigits(date.getUTCDate())} ${padTwoDigits(date.getUTCHours())}:${padTwoDigits(date.getUTCMinutes())}`
+}
+
+function getCandleWallClockTimestampMs(time: Time, context: TimeAxisContext): number | null {
+  if (typeof time !== 'number') {
+    return null
+  }
+
+  const candleIndex = Math.round(time) - 1
+  const candle = context.candles[candleIndex]
+  if (candle === undefined) {
+    return null
+  }
+
+  const candleOpenTimestampMs = toWallClockTimestampMs(candle.openTime)
+  if (candleOpenTimestampMs !== null) {
+    return candleOpenTimestampMs
+  }
+
+  const startTimestampMs = toWallClockTimestampMs(context.revealedStartTime)
+  return startTimestampMs === null
+    ? null
+    : startTimestampMs + (candle.startSequence - 1) * millisecondsPerMinute
+}
+
+function toWallClockTimestampMs(value: string | null | undefined): number | null {
+  if (value === null || value === undefined) {
+    return null
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(value)
+  if (match === null) {
+    return null
+  }
+
+  const [, year, month, day, hour, minute] = match
+  const timestampMs = Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+  )
+  const date = new Date(timestampMs)
+  const matchesInput =
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() === Number(month) - 1 &&
+    date.getUTCDate() === Number(day) &&
+    date.getUTCHours() === Number(hour) &&
+    date.getUTCMinutes() === Number(minute)
+
+  return matchesInput ? timestampMs : null
+}
+
+function padTwoDigits(value: number): string {
+  return String(value).padStart(2, '0')
 }
 
 function isExecutedOrder(order: SimulationTradingOrderResponse): boolean {

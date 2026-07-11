@@ -16,10 +16,12 @@ export interface SimulationResponse {
 
 export interface SimulationCandleResponse {
   closePrice: number | string
+  closeTime?: string
   endSequence: number
   highPrice: number | string
   lowPrice: number | string
   openPrice: number | string
+  openTime?: string
   sequence: number
   startSequence: number
   volume: number | string
@@ -262,10 +264,12 @@ export async function getSimulationHistoryCandlesByTimeframes(
           timeframe,
           response.candles.map((candle) => ({
             closePrice: candle.closePrice,
+            closeTime: candle.closeTime,
             endSequence: candle.sequence,
             highPrice: candle.highPrice,
             lowPrice: candle.lowPrice,
             openPrice: candle.openPrice,
+            openTime: candle.openTime,
             sequence: candle.sequence,
             startSequence: candle.sequence,
             volume: candle.volume,
