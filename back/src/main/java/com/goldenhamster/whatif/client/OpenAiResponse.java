@@ -6,9 +6,16 @@ import java.util.List;
 import org.springframework.util.StringUtils;
 
 record OpenAiResponse(
+        String id,
+        String model,
         @JsonProperty("output_text") String outputText,
-        List<OpenAiOutput> output
+        List<OpenAiOutput> output,
+        OpenAiUsage usage
 ) {
+
+    OpenAiResponse(String outputText, List<OpenAiOutput> output) {
+        this(null, null, outputText, output, null);
+    }
 
     String extractOutputText() {
         if (StringUtils.hasText(outputText)) {
@@ -36,6 +43,33 @@ record OpenAiResponse(
     record OpenAiContent(
             String type,
             String text
+    ) {
+    }
+
+    record OpenAiUsage(
+            @JsonProperty("input_tokens") Long inputTokens,
+            @JsonProperty("input_tokens_details") OpenAiInputTokenDetails inputTokenDetails,
+            @JsonProperty("output_tokens") Long outputTokens,
+            @JsonProperty("output_tokens_details") OpenAiOutputTokenDetails outputTokenDetails,
+            @JsonProperty("total_tokens") Long totalTokens
+    ) {
+
+        Long cachedTokens() {
+            return inputTokenDetails == null ? null : inputTokenDetails.cachedTokens();
+        }
+
+        Long reasoningTokens() {
+            return outputTokenDetails == null ? null : outputTokenDetails.reasoningTokens();
+        }
+    }
+
+    record OpenAiInputTokenDetails(
+            @JsonProperty("cached_tokens") Long cachedTokens
+    ) {
+    }
+
+    record OpenAiOutputTokenDetails(
+            @JsonProperty("reasoning_tokens") Long reasoningTokens
     ) {
     }
 }
