@@ -9,7 +9,6 @@ import com.goldenhamster.whatif.config.OutboxProperties;
 import com.goldenhamster.whatif.dto.outbox.AiSummaryRequestedPayload;
 import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
 import com.goldenhamster.whatif.entity.OutboxEventType;
-import com.goldenhamster.whatif.exception.ai.AiSummaryGenerationInProgressException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -193,11 +192,8 @@ public class AiSummaryOutboxProcessor {
                     job.eventId(),
                     job.fencingToken(),
                     payload.userId(),
-                    payload.simulationId(),
-                    job.canRestartPendingSummary()
+                    payload.simulationId()
             );
-        } catch (AiSummaryGenerationInProgressException exception) {
-            outboxEventService.postpone(job.eventId(), job.fencingToken(), exception.getMessage());
         } catch (JsonProcessingException exception) {
             outboxEventService.failOrRetry(
                     job.eventId(),

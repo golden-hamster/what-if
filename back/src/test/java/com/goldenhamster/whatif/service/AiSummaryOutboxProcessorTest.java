@@ -68,9 +68,7 @@ class AiSummaryOutboxProcessorTest {
                 OutboxEventType.AI_SUMMARY_REQUESTED,
                 "{}",
                 1L,
-                0,
-                LocalDateTime.now(),
-                false
+                LocalDateTime.now()
         );
         when(outboxEventService.claimProcessableEvents(1)).thenReturn(List.of(job));
 

@@ -5,7 +5,6 @@ import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
-import com.goldenhamster.whatif.exception.ai.AiSummaryGenerationInProgressException;
 import com.goldenhamster.whatif.exception.ai.AiSummaryNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
@@ -33,8 +32,7 @@ public class AiSummaryStateService {
             Long outboxEventId,
             long fencingToken,
             Long userId,
-            Long simulationId,
-            boolean restartPending
+            Long simulationId
     ) {
         OutboxEvent outboxEvent = outboxEventRepository.findByIdForUpdate(outboxEventId).orElse(null);
         if (outboxEvent == null || !outboxEvent.isOwnedBy(fencingToken)) {
@@ -47,7 +45,7 @@ public class AiSummaryStateService {
         validateClosed(simulation);
 
         return aiSummaryRepository.findBySimulationId(simulationId)
-                .map(aiSummary -> prepareExistingSummary(aiSummary, restartPending))
+                .map(this::prepareExistingSummary)
                 .orElseGet(() -> createPendingSummary(simulation));
     }
 
@@ -72,12 +70,9 @@ public class AiSummaryStateService {
         return AiSummaryResponse.from(aiSummary);
     }
 
-    private AiSummaryGenerationPreparation prepareExistingSummary(AiSummary aiSummary, boolean restartPending) {
+    private AiSummaryGenerationPreparation prepareExistingSummary(AiSummary aiSummary) {
         if (aiSummary.isCompleted()) {
             return AiSummaryGenerationPreparation.completed(aiSummary.getId(), AiSummaryResponse.from(aiSummary));
-        }
-        if (aiSummary.isPending() && !restartPending) {
-            throw new AiSummaryGenerationInProgressException();
         }
 
         aiSummary.startGeneration();
