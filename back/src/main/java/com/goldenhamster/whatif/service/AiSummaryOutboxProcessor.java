@@ -13,8 +13,6 @@ import com.goldenhamster.whatif.exception.ai.AiSummaryGenerationInProgressExcept
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
@@ -36,7 +34,6 @@ public class AiSummaryOutboxProcessor {
     private final OutboxProperties outboxProperties;
     private final Semaphore executionSlots;
     private final AtomicInteger activeTaskCount = new AtomicInteger();
-    private final Set<Long> inFlightEventIds = ConcurrentHashMap.newKeySet();
 
     public AiSummaryOutboxProcessor(
             OutboxEventService outboxEventService,
@@ -61,10 +58,7 @@ public class AiSummaryOutboxProcessor {
 
         List<OutboxEventJob> jobs;
         try {
-            jobs = outboxEventService.claimProcessableEvents(
-                    reservedSlotCount,
-                    Set.copyOf(inFlightEventIds)
-            );
+            jobs = outboxEventService.claimProcessableEvents(reservedSlotCount);
         } catch (RuntimeException exception) {
             executionSlots.release(reservedSlotCount);
             throw exception;
@@ -74,7 +68,6 @@ public class AiSummaryOutboxProcessor {
         if (jobs.isEmpty()) {
             return;
         }
-        jobs.forEach(job -> inFlightEventIds.add(job.eventId()));
         log.info(
                 "Outbox batch dispatched",
                 kv("event", "outbox_batch_dispatched"),
@@ -110,7 +103,6 @@ public class AiSummaryOutboxProcessor {
         try {
             taskExecutor.execute(() -> execute(job));
         } catch (RejectedExecutionException exception) {
-            inFlightEventIds.remove(job.eventId());
             executionSlots.release();
             postponeRejectedJob(job, exception);
         }
@@ -122,16 +114,18 @@ public class AiSummaryOutboxProcessor {
                 kv("event", "outbox_event_dispatch_rejected"),
                 kv("outbox_event_id", job.eventId()),
                 kv("event_type", job.eventType()),
+                kv("fencing_token", job.fencingToken()),
                 rejection
         );
         try {
-            outboxEventService.postpone(job.eventId(), EXECUTION_REJECTED_REASON);
+            outboxEventService.postpone(job.eventId(), job.fencingToken(), EXECUTION_REJECTED_REASON);
         } catch (RuntimeException compensationFailure) {
             log.error(
                     "Rejected Outbox event compensation failed",
                     kv("event", "outbox_event_rejection_compensation_failed"),
                     kv("outbox_event_id", job.eventId()),
                     kv("event_type", job.eventType()),
+                    kv("fencing_token", job.fencingToken()),
                     compensationFailure
             );
         }
@@ -149,6 +143,7 @@ public class AiSummaryOutboxProcessor {
                     kv("event", "outbox_event_execution_started"),
                     kv("outbox_event_id", job.eventId()),
                     kv("event_type", job.eventType()),
+                    kv("fencing_token", job.fencingToken()),
                     kv("active_task_count", activeCount),
                     kv("claim_to_start_ms", claimToStartMillis)
             );
@@ -159,17 +154,18 @@ public class AiSummaryOutboxProcessor {
                     kv("event", "outbox_event_execution_unhandled_failure"),
                     kv("outbox_event_id", job.eventId()),
                     kv("event_type", job.eventType()),
+                    kv("fencing_token", job.fencingToken()),
                     exception
             );
         } finally {
             int remainingActiveCount = activeTaskCount.decrementAndGet();
-            inFlightEventIds.remove(job.eventId());
             executionSlots.release();
             log.info(
                     "Outbox event execution finished",
                     kv("event", "outbox_event_execution_finished"),
                     kv("outbox_event_id", job.eventId()),
                     kv("event_type", job.eventType()),
+                    kv("fencing_token", job.fencingToken()),
                     kv("active_task_count", remainingActiveCount),
                     kv("in_flight_count", inFlightTaskCount())
             );
@@ -182,40 +178,33 @@ public class AiSummaryOutboxProcessor {
 
     private void process(OutboxEventJob job) {
         if (job.eventType() != OutboxEventType.AI_SUMMARY_REQUESTED) {
-            outboxEventService.failOrRetry(job.eventId(), "지원하지 않는 Outbox event type입니다.", false);
+            outboxEventService.failOrRetry(
+                    job.eventId(),
+                    job.fencingToken(),
+                    "지원하지 않는 Outbox event type입니다.",
+                    false
+            );
             return;
         }
 
         try {
             AiSummaryRequestedPayload payload = readPayload(job.payload());
-            AiSummaryGenerationResult result = aiSummaryGenerateService.generateSummaryFromOutbox(
+            aiSummaryGenerateService.generateSummaryFromOutbox(
+                    job.eventId(),
+                    job.fencingToken(),
                     payload.userId(),
                     payload.simulationId(),
-                    job.recoveredFromProcessing()
-            );
-            if (result.isCompleted()) {
-                outboxEventService.complete(job.eventId());
-                return;
-            }
-
-            outboxEventService.failOrRetry(
-                    job.eventId(),
-                    result.response().failureReason(),
-                    result.isRetryableFailure()
+                    job.canRestartPendingSummary()
             );
         } catch (AiSummaryGenerationInProgressException exception) {
-            outboxEventService.postpone(job.eventId(), exception.getMessage());
+            outboxEventService.postpone(job.eventId(), job.fencingToken(), exception.getMessage());
         } catch (JsonProcessingException exception) {
-            outboxEventService.failOrRetry(job.eventId(), "Outbox event payload 역직렬화에 실패했습니다.", false);
-        } catch (RuntimeException exception) {
-            log.error(
-                    "Outbox event processing failed unexpectedly",
-                    kv("event", "outbox_event_unexpected_failure"),
-                    kv("outbox_event_id", job.eventId()),
-                    kv("event_type", job.eventType()),
-                    exception
+            outboxEventService.failOrRetry(
+                    job.eventId(),
+                    job.fencingToken(),
+                    "Outbox event payload 역직렬화에 실패했습니다.",
+                    false
             );
-            outboxEventService.failOrRetry(job.eventId(), exception.getMessage(), true);
         }
     }
 

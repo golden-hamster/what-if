@@ -12,8 +12,8 @@ import com.goldenhamster.whatif.entity.OutboxEventStatus;
 import com.goldenhamster.whatif.entity.OutboxEventType;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -52,10 +52,7 @@ public class OutboxEventService {
     }
 
     @Transactional
-    public List<OutboxEventJob> claimProcessableEvents(
-            int requestedCount,
-            Collection<Long> excludedEventIds
-    ) {
+    public List<OutboxEventJob> claimProcessableEvents(int requestedCount) {
         int claimCount = Math.min(requestedCount, outboxProperties.batchSize());
         if (claimCount < 1) {
             return List.of();
@@ -69,7 +66,6 @@ public class OutboxEventService {
                 OutboxEventStatus.PROCESSING,
                 processableNow,
                 processingTimeoutThreshold,
-                normalizeExcludedEventIds(excludedEventIds),
                 PageRequest.of(0, claimCount)
         );
 
@@ -78,65 +74,117 @@ public class OutboxEventService {
                 .toList();
     }
 
-    private List<Long> normalizeExcludedEventIds(Collection<Long> excludedEventIds) {
-        if (excludedEventIds == null || excludedEventIds.isEmpty()) {
-            return List.of(Long.MIN_VALUE);
-        }
-        return List.copyOf(excludedEventIds);
-    }
-
     @Transactional
-    public void complete(Long outboxEventId) {
-        OutboxEvent outboxEvent = getOutboxEvent(outboxEventId);
-        outboxEvent.complete(LocalDateTime.now());
+    public boolean complete(Long outboxEventId, long fencingToken) {
+        int updatedRowCount = outboxEventRepository.completeIfOwned(
+                outboxEventId,
+                fencingToken,
+                OutboxEventStatus.PROCESSING,
+                OutboxEventStatus.COMPLETED,
+                LocalDateTime.now()
+        );
+        if (updatedRowCount == 0) {
+            logStaleTransition(outboxEventId, fencingToken, "COMPLETE");
+            return false;
+        }
         log.info(
                 "Outbox event completed",
                 kv("event", "outbox_event_completed"),
-                kv("outbox_event_id", outboxEvent.getId()),
-                kv("event_type", outboxEvent.getEventType())
+                kv("outbox_event_id", outboxEventId),
+                kv("fencing_token", fencingToken)
         );
+        return true;
     }
 
     @Transactional
-    public void failOrRetry(Long outboxEventId, String failureReason, boolean retryable) {
-        OutboxEvent outboxEvent = getOutboxEvent(outboxEventId);
+    public OutboxFailureTransition failOrRetry(
+            Long outboxEventId,
+            long fencingToken,
+            String failureReason,
+            boolean retryable
+    ) {
+        Optional<Integer> retryCount = outboxEventRepository.findRetryCountIfOwned(
+                outboxEventId,
+                fencingToken,
+                OutboxEventStatus.PROCESSING
+        );
+        if (retryCount.isEmpty()) {
+            logStaleTransition(outboxEventId, fencingToken, "FAIL_OR_RETRY");
+            return OutboxFailureTransition.STALE;
+        }
+
         String normalizedFailureReason = normalizeFailureReason(failureReason);
-        if (!retryable || outboxEvent.getRetryCount() + 1 >= outboxProperties.maxRetryCount()) {
-            outboxEvent.fail(normalizedFailureReason, LocalDateTime.now());
+        int nextRetryCount = retryCount.get() + 1;
+        if (!retryable || nextRetryCount >= outboxProperties.maxRetryCount()) {
+            int updatedRowCount = outboxEventRepository.failIfOwned(
+                    outboxEventId,
+                    fencingToken,
+                    OutboxEventStatus.PROCESSING,
+                    OutboxEventStatus.FAILED,
+                    normalizedFailureReason,
+                    LocalDateTime.now()
+            );
+            if (updatedRowCount == 0) {
+                logStaleTransition(outboxEventId, fencingToken, "FAIL");
+                return OutboxFailureTransition.STALE;
+            }
             log.warn(
                     "Outbox event failed",
                     kv("event", "outbox_event_failed"),
-                    kv("outbox_event_id", outboxEvent.getId()),
-                    kv("event_type", outboxEvent.getEventType()),
-                    kv("retry_count", outboxEvent.getRetryCount())
+                    kv("outbox_event_id", outboxEventId),
+                    kv("fencing_token", fencingToken),
+                    kv("retry_count", nextRetryCount)
             );
-            return;
+            return OutboxFailureTransition.FAILED;
         }
 
         LocalDateTime nextRetryAt = LocalDateTime.now().plus(outboxProperties.retryDelay());
-        outboxEvent.retry(normalizedFailureReason, nextRetryAt);
+        int updatedRowCount = outboxEventRepository.retryIfOwned(
+                outboxEventId,
+                fencingToken,
+                OutboxEventStatus.PROCESSING,
+                OutboxEventStatus.PENDING,
+                normalizedFailureReason,
+                nextRetryAt
+        );
+        if (updatedRowCount == 0) {
+            logStaleTransition(outboxEventId, fencingToken, "RETRY");
+            return OutboxFailureTransition.STALE;
+        }
         log.warn(
                 "Outbox event retry scheduled",
                 kv("event", "outbox_event_retry_scheduled"),
-                kv("outbox_event_id", outboxEvent.getId()),
-                kv("event_type", outboxEvent.getEventType()),
-                kv("retry_count", outboxEvent.getRetryCount()),
-                kv("next_retry_at", outboxEvent.getNextRetryAt())
+                kv("outbox_event_id", outboxEventId),
+                kv("fencing_token", fencingToken),
+                kv("retry_count", nextRetryCount),
+                kv("next_retry_at", nextRetryAt)
         );
+        return OutboxFailureTransition.RETRY_SCHEDULED;
     }
 
     @Transactional
-    public void postpone(Long outboxEventId, String failureReason) {
-        OutboxEvent outboxEvent = getOutboxEvent(outboxEventId);
+    public boolean postpone(Long outboxEventId, long fencingToken, String failureReason) {
         LocalDateTime nextRetryAt = LocalDateTime.now().plus(outboxProperties.retryDelay());
-        outboxEvent.postpone(normalizeFailureReason(failureReason), nextRetryAt);
+        int updatedRowCount = outboxEventRepository.postponeIfOwned(
+                outboxEventId,
+                fencingToken,
+                OutboxEventStatus.PROCESSING,
+                OutboxEventStatus.PENDING,
+                normalizeFailureReason(failureReason),
+                nextRetryAt
+        );
+        if (updatedRowCount == 0) {
+            logStaleTransition(outboxEventId, fencingToken, "POSTPONE");
+            return false;
+        }
         log.info(
                 "Outbox event postponed",
                 kv("event", "outbox_event_postponed"),
-                kv("outbox_event_id", outboxEvent.getId()),
-                kv("event_type", outboxEvent.getEventType()),
-                kv("next_retry_at", outboxEvent.getNextRetryAt())
+                kv("outbox_event_id", outboxEventId),
+                kv("fencing_token", fencingToken),
+                kv("next_retry_at", nextRetryAt)
         );
+        return true;
     }
 
     private OutboxEventJob claim(OutboxEvent outboxEvent, LocalDateTime now) {
@@ -147,14 +195,20 @@ public class OutboxEventService {
                 kv("event", "outbox_event_claimed"),
                 kv("outbox_event_id", outboxEvent.getId()),
                 kv("event_type", outboxEvent.getEventType()),
+                kv("fencing_token", outboxEvent.getFencingToken()),
                 kv("recovered_from_processing", recoveredFromProcessing)
         );
         return OutboxEventJob.of(outboxEvent, recoveredFromProcessing);
     }
 
-    private OutboxEvent getOutboxEvent(Long outboxEventId) {
-        return outboxEventRepository.findById(outboxEventId)
-                .orElseThrow(() -> new IllegalStateException("Outbox event를 찾을 수 없습니다."));
+    private void logStaleTransition(Long outboxEventId, long fencingToken, String transition) {
+        log.info(
+                "Stale Outbox worker result discarded",
+                kv("event", "outbox_stale_result_discarded"),
+                kv("outbox_event_id", outboxEventId),
+                kv("fencing_token", fencingToken),
+                kv("attempted_transition", transition)
+        );
     }
 
     private String normalizeFailureReason(String failureReason) {

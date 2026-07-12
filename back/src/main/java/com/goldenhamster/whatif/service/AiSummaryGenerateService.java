@@ -5,11 +5,13 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 import com.goldenhamster.whatif.client.AiReportClient;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
-import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.exception.BadRequestException;
+import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import com.goldenhamster.whatif.exception.ai.AiReportPromptBuildException;
+import com.goldenhamster.whatif.exception.ai.AiSummaryGenerationInProgressException;
+import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.simulation.SimulationStatsNotFoundException;
-import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,24 +23,36 @@ import org.springframework.web.client.RestClientResponseException;
 public class AiSummaryGenerateService {
 
     private final AiSummaryStateService aiSummaryStateService;
+    private final AiSummaryOutboxFinalizationService finalizationService;
+    private final OutboxEventService outboxEventService;
     private final AiReportContextService aiReportContextService;
     private final AiReportPromptBuilder aiReportPromptBuilder;
     private final AiReportClient aiReportClient;
 
     public AiSummaryGenerationResult generateSummaryFromOutbox(
+            Long outboxEventId,
+            long fencingToken,
             Long userId,
             Long simulationId,
             boolean restartPending
     ) {
-        return generateSummary(userId, simulationId, restartPending);
-    }
-
-    private AiSummaryGenerationResult generateSummary(Long userId, Long simulationId, boolean restartPending) {
-        AiSummaryGenerationPreparation preparation = aiSummaryStateService.prepareGeneration(
+        AiSummaryGenerationPreparation preparation = prepareGeneration(
+                outboxEventId,
+                fencingToken,
                 userId,
                 simulationId,
                 restartPending
         );
+        if (preparation.isDiscarded()) {
+            log.info(
+                    "Stale AI summary generation attempt discarded before execution",
+                    kv("event", "ai_summary_stale_attempt_discarded"),
+                    kv("outbox_event_id", outboxEventId),
+                    kv("fencing_token", fencingToken),
+                    kv("simulation_id", simulationId)
+            );
+            return AiSummaryGenerationResult.discarded();
+        }
         if (preparation.isCompleted()) {
             log.info(
                     "AI summary already completed",
@@ -46,9 +60,14 @@ public class AiSummaryGenerateService {
                     kv("simulation_id", simulationId),
                     kv("ai_summary_id", preparation.aiSummaryId())
             );
-            return AiSummaryGenerationResult.completed(preparation.completedResponse());
+            return finalizationService.completeExisting(
+                    outboxEventId,
+                    fencingToken,
+                    preparation.completedResponse()
+            );
         }
 
+        String summary;
         try {
             log.info(
                     "AI summary generation started",
@@ -58,19 +77,7 @@ public class AiSummaryGenerateService {
             );
             AiReportContext context = aiReportContextService.buildContext(simulationId);
             AiReportPrompt prompt = aiReportPromptBuilder.build(context);
-            String summary = aiReportClient.generate(prompt);
-            AiSummaryResponse response = aiSummaryStateService.completeGeneration(
-                    preparation.aiSummaryId(),
-                    summary,
-                    LocalDateTime.now()
-            );
-            log.info(
-                    "AI summary generation completed",
-                    kv("user_id", userId),
-                    kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId())
-            );
-            return AiSummaryGenerationResult.completed(response);
+            summary = aiReportClient.generate(prompt);
         } catch (AiReportClientException exception) {
             log.warn(
                     "AI summary generation failed",
@@ -80,11 +87,13 @@ public class AiSummaryGenerateService {
                     kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
-            AiSummaryResponse response = aiSummaryStateService.failGeneration(
+            return finalizationService.failOrRetry(
+                    outboxEventId,
+                    fencingToken,
                     preparation.aiSummaryId(),
-                    exception.getMessage()
+                    exception.getMessage(),
+                    isRetryable(exception)
             );
-            return AiSummaryGenerationResult.failure(response, isRetryable(exception));
         } catch (AiReportPromptBuildException | SimulationStatsNotFoundException exception) {
             log.warn(
                     "AI summary generation failed",
@@ -94,11 +103,82 @@ public class AiSummaryGenerateService {
                     kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
-            AiSummaryResponse response = aiSummaryStateService.failGeneration(
+            return finalizationService.failOrRetry(
+                    outboxEventId,
+                    fencingToken,
                     preparation.aiSummaryId(),
-                    exception.getMessage()
+                    exception.getMessage(),
+                    false
             );
-            return AiSummaryGenerationResult.failure(response, false);
+        } catch (RuntimeException exception) {
+            log.error(
+                    "AI summary generation failed unexpectedly",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("exception", exception.getClass().getSimpleName()),
+                    exception
+            );
+            return finalizationService.failOrRetry(
+                    outboxEventId,
+                    fencingToken,
+                    preparation.aiSummaryId(),
+                    exception.getMessage(),
+                    true
+            );
+        }
+
+        AiSummaryGenerationResult result = finalizationService.complete(
+                outboxEventId,
+                fencingToken,
+                preparation.aiSummaryId(),
+                summary
+        );
+        if (!result.isDiscarded()) {
+            log.info(
+                    "AI summary generation completed",
+                    kv("user_id", userId),
+                    kv("simulation_id", simulationId),
+                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("fencing_token", fencingToken)
+            );
+        }
+        return result;
+    }
+
+    private AiSummaryGenerationPreparation prepareGeneration(
+            Long outboxEventId,
+            long fencingToken,
+            Long userId,
+            Long simulationId,
+            boolean restartPending
+    ) {
+        try {
+            return aiSummaryStateService.prepareGeneration(
+                    outboxEventId,
+                    fencingToken,
+                    userId,
+                    simulationId,
+                    restartPending
+            );
+        } catch (AiSummaryGenerationInProgressException exception) {
+            throw exception;
+        } catch (BadRequestException | ForbiddenException | SimulationNotFoundException exception) {
+            outboxEventService.failOrRetry(
+                    outboxEventId,
+                    fencingToken,
+                    exception.getMessage(),
+                    false
+            );
+            throw exception;
+        } catch (RuntimeException exception) {
+            outboxEventService.failOrRetry(
+                    outboxEventId,
+                    fencingToken,
+                    exception.getMessage(),
+                    true
+            );
+            throw exception;
         }
     }
 
