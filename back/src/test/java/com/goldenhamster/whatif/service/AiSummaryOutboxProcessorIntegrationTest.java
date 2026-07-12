@@ -32,8 +32,10 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -257,26 +259,54 @@ class AiSummaryOutboxProcessorIntegrationTest {
     }
 
     @Test
-    void 아직_진행중인_PENDING_ai_summary가_있으면_호출을_중복하지_않고_event만_뒤로_미룬다()
-            throws InterruptedException {
+    void stale_재선점_후_executor가_거부해도_다음_worker가_PENDING_summary를_재개한다() throws Exception {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
         aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        OutboxEvent outboxEvent = outboxEventRepository.saveAndFlush(OutboxEvent.create(
+                OutboxEventType.AI_SUMMARY_REQUESTED,
+                AGGREGATE_TYPE_SIMULATION,
+                simulation.getId(),
+                payload(user.getId(), simulation.getId()),
+                LocalDateTime.now().minusMinutes(10)
+        ));
+        outboxEvent.claim(LocalDateTime.now().minusMinutes(10));
+        outboxEventRepository.saveAndFlush(outboxEvent);
+        long initialFencingToken = outboxEvent.getFencingToken();
+        fakeAiReportClient.nextSummary = "재개 후 생성";
 
-        aiSummaryOutboxProcessor.processAvailableEvents();
-        awaitCondition(() -> "AI 리포트 생성이 이미 진행 중입니다."
-                .equals(findOutboxEvent(simulation.getId()).getFailureReason()));
+        Executor rejectingExecutor = command -> {
+            throw new RejectedExecutionException("executor is shutting down");
+        };
+        AiSummaryOutboxProcessor rejectingProcessor = createProcessor(fakeAiReportClient, rejectingExecutor);
+        rejectingProcessor.processAvailableEvents();
 
         OutboxEvent postponed = findOutboxEvent(simulation.getId());
-        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(postponed.getStatus()).isEqualTo(OutboxEventStatus.PENDING);
         assertThat(postponed.getRetryCount()).isZero();
-        assertThat(postponed.getFailureReason()).isEqualTo("AI 리포트 생성이 이미 진행 중입니다.");
-        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.PENDING);
+        assertThat(postponed.getFencingToken()).isEqualTo(initialFencingToken + 1L);
+        assertThat(aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow().getStatus())
+                .isEqualTo(AiSummaryStatus.PENDING);
         assertThat(fakeAiReportClient.callCount.get()).isZero();
+        jdbcTemplate.update(
+                "UPDATE outbox_events SET next_retry_at = ? WHERE id = ?",
+                LocalDateTime.now().minusSeconds(1),
+                postponed.getId()
+        );
+
+        AiSummaryOutboxProcessor nextProcessor = createProcessor(fakeAiReportClient, Runnable::run);
+        nextProcessor.processAvailableEvents();
+
+        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        OutboxEvent completed = findOutboxEvent(simulation.getId());
+        assertThat(completed.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
+        assertThat(completed.getRetryCount()).isZero();
+        assertThat(completed.getFencingToken()).isEqualTo(initialFencingToken + 2L);
+        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(aiSummary.getSummary()).isEqualTo("재개 후 생성");
+        assertThat(fakeAiReportClient.callCount.get()).isEqualTo(1);
     }
 
     @Test
@@ -492,8 +522,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
                 staleJob.eventId(),
                 staleJob.fencingToken(),
                 user.getId(),
-                simulation.getId(),
-                true
+                simulation.getId()
         );
 
         AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
@@ -535,7 +564,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
         ).orElseThrow();
     }
 
-    private AiSummaryOutboxProcessor createProcessor(AiReportClient aiReportClient, ExecutorService executor) {
+    private AiSummaryOutboxProcessor createProcessor(AiReportClient aiReportClient, Executor executor) {
         AiSummaryGenerateService generateService = new AiSummaryGenerateService(
                 aiSummaryStateService,
                 finalizationService,

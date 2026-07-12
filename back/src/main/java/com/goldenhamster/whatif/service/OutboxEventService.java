@@ -188,17 +188,25 @@ public class OutboxEventService {
     }
 
     private OutboxEventJob claim(OutboxEvent outboxEvent, LocalDateTime now) {
-        boolean recoveredFromProcessing = outboxEvent.isProcessing();
+        if (outboxEvent.isProcessing()) {
+            log.info(
+                    "Stale Outbox event reclaimed",
+                    kv("event", "outbox_stale_event_reclaimed"),
+                    kv("outbox_event_id", outboxEvent.getId()),
+                    kv("event_type", outboxEvent.getEventType()),
+                    kv("previous_fencing_token", outboxEvent.getFencingToken()),
+                    kv("previous_processing_started_at", outboxEvent.getProcessingStartedAt())
+            );
+        }
         outboxEvent.claim(now);
         log.info(
                 "Outbox event claimed",
                 kv("event", "outbox_event_claimed"),
                 kv("outbox_event_id", outboxEvent.getId()),
                 kv("event_type", outboxEvent.getEventType()),
-                kv("fencing_token", outboxEvent.getFencingToken()),
-                kv("recovered_from_processing", recoveredFromProcessing)
+                kv("fencing_token", outboxEvent.getFencingToken())
         );
-        return OutboxEventJob.of(outboxEvent, recoveredFromProcessing);
+        return OutboxEventJob.of(outboxEvent);
     }
 
     private void logStaleTransition(Long outboxEventId, long fencingToken, String transition) {

@@ -9,7 +9,6 @@ import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import com.goldenhamster.whatif.exception.ai.AiReportPromptBuildException;
-import com.goldenhamster.whatif.exception.ai.AiSummaryGenerationInProgressException;
 import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.simulation.SimulationStatsNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -33,15 +32,13 @@ public class AiSummaryGenerateService {
             Long outboxEventId,
             long fencingToken,
             Long userId,
-            Long simulationId,
-            boolean restartPending
+            Long simulationId
     ) {
         AiSummaryGenerationPreparation preparation = prepareGeneration(
                 outboxEventId,
                 fencingToken,
                 userId,
-                simulationId,
-                restartPending
+                simulationId
         );
         if (preparation.isDiscarded()) {
             log.info(
@@ -150,19 +147,15 @@ public class AiSummaryGenerateService {
             Long outboxEventId,
             long fencingToken,
             Long userId,
-            Long simulationId,
-            boolean restartPending
+            Long simulationId
     ) {
         try {
             return aiSummaryStateService.prepareGeneration(
                     outboxEventId,
                     fencingToken,
                     userId,
-                    simulationId,
-                    restartPending
+                    simulationId
             );
-        } catch (AiSummaryGenerationInProgressException exception) {
-            throw exception;
         } catch (BadRequestException | ForbiddenException | SimulationNotFoundException exception) {
             outboxEventService.failOrRetry(
                     outboxEventId,

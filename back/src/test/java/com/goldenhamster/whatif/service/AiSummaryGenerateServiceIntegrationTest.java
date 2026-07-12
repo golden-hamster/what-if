@@ -17,7 +17,6 @@ import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import com.goldenhamster.whatif.exception.BadRequestException;
-import com.goldenhamster.whatif.exception.ConflictException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.repository.AiSummaryRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
@@ -110,17 +109,21 @@ class AiSummaryGenerateServiceIntegrationTest {
     }
 
     @Test
-    void 이미_PENDING이면_중복_생성을_막는다() {
+    void 현재_fencing_token을_소유한_worker는_기존_PENDING_summary를_재개한다() {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
         aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
+        fakeAiReportClient.nextSummary = "PENDING 재개 완료";
 
-        assertThatThrownBy(() -> generateSummary(user.getId(), simulation.getId()))
-                .isInstanceOf(ConflictException.class)
-                .hasMessage("AI 리포트 생성이 이미 진행 중입니다.");
-        assertThat(fakeAiReportClient.callCount).isZero();
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
+
+        AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(response.summary()).isEqualTo("PENDING 재개 완료");
+        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
+        assertThat(fakeAiReportClient.callCount).isEqualTo(1);
     }
 
     @Test
@@ -231,8 +234,7 @@ class AiSummaryGenerateServiceIntegrationTest {
                 outboxEvent.getId(),
                 outboxEvent.getFencingToken(),
                 userId,
-                simulationId,
-                false
+                simulationId
         ).response();
     }
 
