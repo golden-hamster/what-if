@@ -12,6 +12,7 @@ import com.goldenhamster.whatif.entity.OutboxEventStatus;
 import com.goldenhamster.whatif.entity.OutboxEventType;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,7 +52,15 @@ public class OutboxEventService {
     }
 
     @Transactional
-    public List<OutboxEventJob> claimProcessableEvents() {
+    public List<OutboxEventJob> claimProcessableEvents(
+            int requestedCount,
+            Collection<Long> excludedEventIds
+    ) {
+        int claimCount = Math.min(requestedCount, outboxProperties.batchSize());
+        if (claimCount < 1) {
+            return List.of();
+        }
+
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime processableNow = now.plusNanos(999_999);
         LocalDateTime processingTimeoutThreshold = now.minus(outboxProperties.processingTimeout());
@@ -60,12 +69,20 @@ public class OutboxEventService {
                 OutboxEventStatus.PROCESSING,
                 processableNow,
                 processingTimeoutThreshold,
-                PageRequest.of(0, outboxProperties.batchSize())
+                normalizeExcludedEventIds(excludedEventIds),
+                PageRequest.of(0, claimCount)
         );
 
         return events.stream()
                 .map(event -> claim(event, now))
                 .toList();
+    }
+
+    private List<Long> normalizeExcludedEventIds(Collection<Long> excludedEventIds) {
+        if (excludedEventIds == null || excludedEventIds.isEmpty()) {
+            return List.of(Long.MIN_VALUE);
+        }
+        return List.copyOf(excludedEventIds);
     }
 
     @Transactional

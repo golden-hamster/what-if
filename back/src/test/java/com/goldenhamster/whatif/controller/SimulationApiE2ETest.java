@@ -162,16 +162,6 @@ class SimulationApiE2ETest {
     }
 
     @Test
-    void token이_없으면_ai_summary를_생성할_수_없다() throws Exception {
-        mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", 1L)
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value(401))
-                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
-                .andExpect(jsonPath("$.data").value(nullValue()));
-    }
-
-    @Test
     void 인증된_사용자는_simulation을_생성하고_실제_과거_시각은_응답하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
@@ -911,47 +901,20 @@ class SimulationApiE2ETest {
     }
 
     @Test
-    void ai_summary를_생성한다() throws Exception {
+    void ai_summary_직접_생성_endpoint는_노출하지_않는다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
         saveStats(simulation);
-        fakeAiReportClient.nextSummary = "AI媛 ?묒꽦???뚮젅??由ы룷?몄엯?덈떎.";
 
         mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
-                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.COMPLETED.name()))
-                .andExpect(jsonPath("$.data.summary").value("AI媛 ?묒꽦???뚮젅??由ы룷?몄엯?덈떎."))
-                .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
-                .andExpect(jsonPath("$.data.completedAt").exists());
-    }
+                .andExpect(status().isNotFound());
 
-    @Test
-    void ai_summary_생성_실패는_FAILED_상태로_응답한다() throws Exception {
-        String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
-        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
-        saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
-        Long simulationId = createSimulationAndExtractId(token);
-        Simulation simulation = closeSimulation(simulationId);
-        saveStats(simulation);
-        fakeAiReportClient.exception = new AiReportClientException("OpenAI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎.");
-
-        mockMvc.perform(post("/api/simulations/{simulationId}/ai-summary/generate", simulationId)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.simulationId").value(simulationId))
-                .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.FAILED.name()))
-                .andExpect(jsonPath("$.data.summary").value(nullValue()))
-                .andExpect(jsonPath("$.data.failureReason").value("OpenAI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎."))
-                .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
+        assertThat(aiSummaryRepository.findBySimulationId(simulationId)).isEmpty();
     }
 
     private String signupAndExtractToken(String username, String password, String nickname) throws Exception {

@@ -25,10 +25,6 @@ public class AiSummaryGenerateService {
     private final AiReportPromptBuilder aiReportPromptBuilder;
     private final AiReportClient aiReportClient;
 
-    public AiSummaryResponse generateSummary(Long userId, Long simulationId) {
-        return generateSummary(userId, simulationId, false).response();
-    }
-
     public AiSummaryGenerationResult generateSummaryFromOutbox(
             Long userId,
             Long simulationId,

@@ -30,8 +30,11 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Query("""
             select e
             from OutboxEvent e
-            where (e.status = :pendingStatus and e.nextRetryAt <= :now)
-               or (e.status = :processingStatus and e.processingStartedAt <= :processingTimeoutThreshold)
+            where (
+                    (e.status = :pendingStatus and e.nextRetryAt <= :now)
+                    or (e.status = :processingStatus and e.processingStartedAt <= :processingTimeoutThreshold)
+                  )
+              and e.id not in :excludedEventIds
             order by e.createdAt asc, e.id asc
             """)
     List<OutboxEvent> findProcessableEvents(
@@ -39,6 +42,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
             @Param("processingStatus") OutboxEventStatus processingStatus,
             @Param("now") LocalDateTime now,
             @Param("processingTimeoutThreshold") LocalDateTime processingTimeoutThreshold,
+            @Param("excludedEventIds") List<Long> excludedEventIds,
             Pageable pageable
     );
 }

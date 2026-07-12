@@ -33,6 +33,8 @@ outbox:
   scheduler-enabled: ${OUTBOX_SCHEDULER_ENABLED:true}
   polling-delay: ${OUTBOX_POLLING_DELAY:5s}
   batch-size: ${OUTBOX_BATCH_SIZE:10}
+  worker-concurrency: ${OUTBOX_WORKER_CONCURRENCY:3}
   max-retry-count: ${OUTBOX_MAX_RETRY_COUNT:3}
   retry-delay: ${OUTBOX_RETRY_DELAY:5s}
   processing-timeout: ${OUTBOX_PROCESSING_TIMEOUT:5m}
+  worker-shutdown-timeout: ${OUTBOX_WORKER_SHUTDOWN_TIMEOUT:130s}

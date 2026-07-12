@@ -72,7 +72,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         saveStats(simulation);
         fakeAiReportClient.nextSummary = "AI 리포트 생성 완료";
 
-        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
 
         AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
@@ -95,7 +95,7 @@ class AiSummaryGenerateServiceIntegrationTest {
                 LocalDateTime.of(2021, 1, 2, 0, 0)
         ));
 
-        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
 
         assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
         assertThat(response.summary()).isEqualTo("기존 리포트");
@@ -110,7 +110,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         saveStats(simulation);
         aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
 
-        assertThatThrownBy(() -> aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId()))
+        assertThatThrownBy(() -> generateSummary(user.getId(), simulation.getId()))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("AI 리포트 생성이 이미 진행 중입니다.");
         assertThat(fakeAiReportClient.callCount).isZero();
@@ -125,7 +125,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "이전 실패"));
         fakeAiReportClient.nextSummary = "재시도 성공";
 
-        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
 
         AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(response.status()).isEqualTo(AiSummaryStatus.COMPLETED);
@@ -145,7 +145,7 @@ class AiSummaryGenerateServiceIntegrationTest {
                 "OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5"
         );
 
-        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
 
         AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(response.status()).isEqualTo(AiSummaryStatus.FAILED);
@@ -164,7 +164,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
 
-        AiSummaryResponse response = aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId());
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
 
         AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(response.status()).isEqualTo(AiSummaryStatus.FAILED);
@@ -181,7 +181,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveActiveSimulation(user, asset);
 
-        assertThatThrownBy(() -> aiSummaryGenerateService.generateSummary(user.getId(), simulation.getId()))
+        assertThatThrownBy(() -> generateSummary(user.getId(), simulation.getId()))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("종료된 시뮬레이션만 AI 리포트를 생성할 수 있습니다.");
         assertThat(aiSummaryRepository.findBySimulationId(simulation.getId())).isEmpty();
@@ -196,7 +196,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         Simulation simulation = saveClosedSimulation(owner, asset);
         saveStats(simulation);
 
-        assertThatThrownBy(() -> aiSummaryGenerateService.generateSummary(other.getId(), simulation.getId()))
+        assertThatThrownBy(() -> generateSummary(other.getId(), simulation.getId()))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("시뮬레이션에 접근할 권한이 없습니다.");
         assertThat(aiSummaryRepository.findBySimulationId(simulation.getId())).isEmpty();
@@ -206,6 +206,10 @@ class AiSummaryGenerateServiceIntegrationTest {
     private User saveUser() {
         String username = "ai_generate_" + UUID.randomUUID().toString().replace("-", "");
         return userRepository.save(User.create(username, "password", "이삭"));
+    }
+
+    private AiSummaryResponse generateSummary(Long userId, Long simulationId) {
+        return aiSummaryGenerateService.generateSummaryFromOutbox(userId, simulationId, false).response();
     }
 
     private Simulation saveActiveSimulation(User user, Asset asset) {
