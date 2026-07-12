@@ -108,8 +108,7 @@
 | POST | `/api/simulations/{simulationId}/advance` | 시뮬레이션 진행 |
 | POST | `/api/simulations/{simulationId}/finish` | 시뮬레이션 종료 |
 | GET | `/api/simulations/{simulationId}/stats` | 시뮬레이션 통계 조회 |
-| GET | `/api/simulations/{simulationId}/ai-summary` | AI 리포트 조회 |
-| POST | `/api/simulations/{simulationId}/ai-summary/generate` | AI 리포트 수동 생성 |
+| GET | `/api/simulations/{simulationId}/ai-summary` | AI 리포트 생성 상태 및 결과 조회 |
 
 ### Order
 

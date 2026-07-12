@@ -26,11 +26,6 @@ public class AiSummaryStateService {
     private final AiSummaryRepository aiSummaryRepository;
 
     @Transactional
-    public AiSummaryGenerationPreparation prepareGeneration(Long userId, Long simulationId) {
-        return prepareGeneration(userId, simulationId, false);
-    }
-
-    @Transactional
     public AiSummaryGenerationPreparation prepareGeneration(
             Long userId,
             Long simulationId,
