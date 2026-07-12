@@ -9,6 +9,9 @@ import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
 import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.AiSummaryStatus;
 import com.goldenhamster.whatif.entity.Asset;
+import com.goldenhamster.whatif.entity.OutboxEvent;
+import com.goldenhamster.whatif.entity.OutboxEventStatus;
+import com.goldenhamster.whatif.entity.OutboxEventType;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.User;
@@ -18,6 +21,7 @@ import com.goldenhamster.whatif.exception.ConflictException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.repository.AiSummaryRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
+import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
@@ -55,6 +59,9 @@ class AiSummaryGenerateServiceIntegrationTest {
 
     @Autowired
     private AiSummaryRepository aiSummaryRepository;
+
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
 
     @Autowired
     private FakeAiReportClient fakeAiReportClient;
@@ -136,7 +143,7 @@ class AiSummaryGenerateServiceIntegrationTest {
     }
 
     @Test
-    void OpenAI_호출이_실패하면_FAILED로_저장하고_응답한다() {
+    void 재시도_가능한_OpenAI_호출_실패는_PENDING으로_유지한다() {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
@@ -148,13 +155,12 @@ class AiSummaryGenerateServiceIntegrationTest {
         AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
 
         AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
-        assertThat(response.status()).isEqualTo(AiSummaryStatus.FAILED);
+        assertThat(response.status()).isEqualTo(AiSummaryStatus.PENDING);
         assertThat(response.summary()).isNull();
-        assertThat(response.failureReason())
-                .isEqualTo("OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5");
-        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
-        assertThat(saved.getFailureReason())
-                .isEqualTo("OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5");
+        assertThat(response.failureReason()).isNull();
+        assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.PENDING);
+        assertThat(saved.getFailureReason()).isNull();
+        assertThat(findOutboxEvent(simulation.getId()).getStatus()).isEqualTo(OutboxEventStatus.PENDING);
         assertThat(fakeAiReportClient.callCount).isEqualTo(1);
     }
 
@@ -172,6 +178,7 @@ class AiSummaryGenerateServiceIntegrationTest {
         assertThat(response.failureReason()).isEqualTo("시뮬레이션 통계를 찾을 수 없습니다.");
         assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
         assertThat(saved.getFailureReason()).isEqualTo("시뮬레이션 통계를 찾을 수 없습니다.");
+        assertThat(findOutboxEvent(simulation.getId()).getStatus()).isEqualTo(OutboxEventStatus.FAILED);
         assertThat(fakeAiReportClient.callCount).isZero();
     }
 
@@ -185,6 +192,7 @@ class AiSummaryGenerateServiceIntegrationTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("종료된 시뮬레이션만 AI 리포트를 생성할 수 있습니다.");
         assertThat(aiSummaryRepository.findBySimulationId(simulation.getId())).isEmpty();
+        assertThat(findOutboxEvent(simulation.getId()).getStatus()).isEqualTo(OutboxEventStatus.FAILED);
         assertThat(fakeAiReportClient.callCount).isZero();
     }
 
@@ -200,6 +208,7 @@ class AiSummaryGenerateServiceIntegrationTest {
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("시뮬레이션에 접근할 권한이 없습니다.");
         assertThat(aiSummaryRepository.findBySimulationId(simulation.getId())).isEmpty();
+        assertThat(findOutboxEvent(simulation.getId()).getStatus()).isEqualTo(OutboxEventStatus.FAILED);
         assertThat(fakeAiReportClient.callCount).isZero();
     }
 
@@ -209,7 +218,30 @@ class AiSummaryGenerateServiceIntegrationTest {
     }
 
     private AiSummaryResponse generateSummary(Long userId, Long simulationId) {
-        return aiSummaryGenerateService.generateSummaryFromOutbox(userId, simulationId, false).response();
+        OutboxEvent outboxEvent = outboxEventRepository.saveAndFlush(OutboxEvent.create(
+                OutboxEventType.AI_SUMMARY_REQUESTED,
+                "SIMULATION",
+                simulationId,
+                "{}",
+                LocalDateTime.now()
+        ));
+        outboxEvent.claim(LocalDateTime.now());
+        outboxEventRepository.saveAndFlush(outboxEvent);
+        return aiSummaryGenerateService.generateSummaryFromOutbox(
+                outboxEvent.getId(),
+                outboxEvent.getFencingToken(),
+                userId,
+                simulationId,
+                false
+        ).response();
+    }
+
+    private OutboxEvent findOutboxEvent(Long simulationId) {
+        return outboxEventRepository.findByEventTypeAndAggregateTypeAndAggregateId(
+                OutboxEventType.AI_SUMMARY_REQUESTED,
+                "SIMULATION",
+                simulationId
+        ).orElseThrow();
     }
 
     private Simulation saveActiveSimulation(User user, Asset asset) {

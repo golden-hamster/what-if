@@ -2,6 +2,7 @@ package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
 import com.goldenhamster.whatif.entity.AiSummary;
+import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import com.goldenhamster.whatif.exception.ai.AiSummaryGenerationInProgressException;
@@ -10,6 +11,7 @@ import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
 import com.goldenhamster.whatif.repository.AiSummaryRepository;
+import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -24,13 +26,21 @@ public class AiSummaryStateService {
 
     private final SimulationRepository simulationRepository;
     private final AiSummaryRepository aiSummaryRepository;
+    private final OutboxEventRepository outboxEventRepository;
 
     @Transactional
     public AiSummaryGenerationPreparation prepareGeneration(
+            Long outboxEventId,
+            long fencingToken,
             Long userId,
             Long simulationId,
             boolean restartPending
     ) {
+        OutboxEvent outboxEvent = outboxEventRepository.findByIdForUpdate(outboxEventId).orElse(null);
+        if (outboxEvent == null || !outboxEvent.isOwnedBy(fencingToken)) {
+            return AiSummaryGenerationPreparation.stale();
+        }
+
         Simulation simulation = simulationRepository.findById(simulationId)
                 .orElseThrow(() -> new SimulationNotFoundException("시뮬레이션을 찾을 수 없습니다."));
         validateOwner(userId, simulation);
@@ -55,9 +65,16 @@ public class AiSummaryStateService {
         return AiSummaryResponse.from(aiSummary);
     }
 
+    @Transactional
+    public AiSummaryResponse markPendingForRetry(Long aiSummaryId) {
+        AiSummary aiSummary = getAiSummary(aiSummaryId);
+        aiSummary.startGeneration();
+        return AiSummaryResponse.from(aiSummary);
+    }
+
     private AiSummaryGenerationPreparation prepareExistingSummary(AiSummary aiSummary, boolean restartPending) {
         if (aiSummary.isCompleted()) {
-            return AiSummaryGenerationPreparation.completed(AiSummaryResponse.from(aiSummary));
+            return AiSummaryGenerationPreparation.completed(aiSummary.getId(), AiSummaryResponse.from(aiSummary));
         }
         if (aiSummary.isPending() && !restartPending) {
             throw new AiSummaryGenerationInProgressException();

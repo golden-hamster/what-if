@@ -45,6 +45,9 @@ public class OutboxEvent extends BaseEntity {
     private int retryCount;
 
     @Column(nullable = false)
+    private long fencingToken;
+
+    @Column(nullable = false)
     private LocalDateTime nextRetryAt;
 
     private LocalDateTime processingStartedAt;
@@ -67,6 +70,7 @@ public class OutboxEvent extends BaseEntity {
         this.payload = Objects.requireNonNull(payload);
         this.status = OutboxEventStatus.PENDING;
         this.retryCount = 0;
+        this.fencingToken = 0L;
         this.nextRetryAt = Objects.requireNonNull(nextRetryAt);
     }
 
@@ -82,39 +86,16 @@ public class OutboxEvent extends BaseEntity {
 
     public void claim(LocalDateTime processingStartedAt) {
         this.status = OutboxEventStatus.PROCESSING;
+        this.fencingToken = Math.incrementExact(this.fencingToken);
         this.processingStartedAt = Objects.requireNonNull(processingStartedAt);
         this.failureReason = null;
     }
 
-    public void complete(LocalDateTime processedAt) {
-        this.status = OutboxEventStatus.COMPLETED;
-        this.processedAt = Objects.requireNonNull(processedAt);
-        this.failureReason = null;
-    }
-
-    public void retry(String failureReason, LocalDateTime nextRetryAt) {
-        this.status = OutboxEventStatus.PENDING;
-        this.retryCount++;
-        this.nextRetryAt = Objects.requireNonNull(nextRetryAt);
-        this.processingStartedAt = null;
-        this.failureReason = Objects.requireNonNull(failureReason);
-    }
-
-    public void postpone(String failureReason, LocalDateTime nextRetryAt) {
-        this.status = OutboxEventStatus.PENDING;
-        this.nextRetryAt = Objects.requireNonNull(nextRetryAt);
-        this.processingStartedAt = null;
-        this.failureReason = Objects.requireNonNull(failureReason);
-    }
-
-    public void fail(String failureReason, LocalDateTime failedAt) {
-        this.status = OutboxEventStatus.FAILED;
-        this.retryCount++;
-        this.processedAt = Objects.requireNonNull(failedAt);
-        this.failureReason = Objects.requireNonNull(failureReason);
-    }
-
     public boolean isProcessing() {
         return status == OutboxEventStatus.PROCESSING;
+    }
+
+    public boolean isOwnedBy(long fencingToken) {
+        return isProcessing() && this.fencingToken == fencingToken;
     }
 }

@@ -8,6 +8,8 @@ public record OutboxEventJob(
         Long eventId,
         OutboxEventType eventType,
         String payload,
+        long fencingToken,
+        int retryCount,
         LocalDateTime processingStartedAt,
         boolean recoveredFromProcessing
 ) {
@@ -17,8 +19,14 @@ public record OutboxEventJob(
                 outboxEvent.getId(),
                 outboxEvent.getEventType(),
                 outboxEvent.getPayload(),
+                outboxEvent.getFencingToken(),
+                outboxEvent.getRetryCount(),
                 outboxEvent.getProcessingStartedAt(),
                 recoveredFromProcessing
         );
+    }
+
+    public boolean canRestartPendingSummary() {
+        return recoveredFromProcessing || retryCount > 0;
     }
 }

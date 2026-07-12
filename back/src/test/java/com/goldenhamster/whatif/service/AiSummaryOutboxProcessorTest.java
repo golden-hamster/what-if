@@ -12,7 +12,6 @@ import com.goldenhamster.whatif.entity.OutboxEventType;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,15 +67,17 @@ class AiSummaryOutboxProcessorTest {
                 1L,
                 OutboxEventType.AI_SUMMARY_REQUESTED,
                 "{}",
+                1L,
+                0,
                 LocalDateTime.now(),
                 false
         );
-        when(outboxEventService.claimProcessableEvents(1, Set.of())).thenReturn(List.of(job));
+        when(outboxEventService.claimProcessableEvents(1)).thenReturn(List.of(job));
 
         assertThatCode(aiSummaryOutboxProcessor::processAvailableEvents).doesNotThrowAnyException();
         assertThatCode(aiSummaryOutboxProcessor::processAvailableEvents).doesNotThrowAnyException();
 
-        verify(outboxEventService, times(2)).claimProcessableEvents(1, Set.of());
-        verify(outboxEventService, times(2)).postpone(1L, REJECTION_REASON);
+        verify(outboxEventService, times(2)).claimProcessableEvents(1);
+        verify(outboxEventService, times(2)).postpone(1L, 1L, REJECTION_REASON);
     }
 }
