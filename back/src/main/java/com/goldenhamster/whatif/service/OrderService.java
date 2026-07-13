@@ -34,6 +34,7 @@ import com.goldenhamster.whatif.repository.SimulationRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -118,7 +119,10 @@ public class OrderService {
                 kv("leverage", request.leverage())
         );
 
-        return executeOrder(simulation, order, true);
+        Position currentPosition = positionRepository
+                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElse(null);
+        return executeOrder(simulation, order, currentPosition, true).response();
     }
 
     @Transactional
@@ -210,13 +214,22 @@ public class OrderService {
     }
 
     @Transactional
-    public void executePendingLimitOrders(Simulation simulation, Candle candle, LocalDateTime executedAt) {
-        List<Order> orders = orderRepository.findPendingLimitOrdersBySimulationId(simulation.getId());
-        for (Order order : orders) {
+    public Position executePendingLimitOrders(
+            Simulation simulation,
+            List<Order> pendingOrders,
+            Position currentPosition,
+            Candle candle,
+            LocalDateTime executedAt
+    ) {
+        Iterator<Order> iterator = pendingOrders.iterator();
+        while (iterator.hasNext()) {
+            Order order = iterator.next();
             if (order.shouldExecute(candle)) {
-                executeLimitOrder(order, simulation, executedAt);
+                currentPosition = executeLimitOrder(order, simulation, currentPosition, executedAt);
+                iterator.remove();
             }
         }
+        return currentPosition;
     }
 
     @Transactional
@@ -285,7 +298,12 @@ public class OrderService {
         }
     }
 
-    private void executeLimitOrder(Order order, Simulation simulation, LocalDateTime executedAt) {
+    private Position executeLimitOrder(
+            Order order,
+            Simulation simulation,
+            Position currentPosition,
+            LocalDateTime executedAt
+    ) {
         releaseLockedBalance(order.getUser().getId(), order.getMargin());
         order.execute(order.getLimitPrice(), executedAt);
         log.info(
@@ -295,20 +313,22 @@ public class OrderService {
                 kv("order_id", order.getId()),
                 kv("executed_at", executedAt)
         );
-        executeOrder(simulation, order, true);
+        return executeOrder(simulation, order, currentPosition, true).currentPosition();
     }
 
-    private MarketOrderResponse executeOrder(
+    private OrderExecutionResult executeOrder(
             Simulation simulation,
             Order order,
+            Position currentPosition,
             boolean reserveMargin
     ) {
-        return positionRepository.findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
-                .map(position -> executeWithOpenPosition(position, simulation, order, reserveMargin))
-                .orElseGet(() -> openNewPosition(simulation, order, reserveMargin));
+        if (currentPosition == null) {
+            return openNewPosition(simulation, order, reserveMargin);
+        }
+        return executeWithOpenPosition(currentPosition, simulation, order, reserveMargin);
     }
 
-    private MarketOrderResponse openNewPosition(
+    private OrderExecutionResult openNewPosition(
             Simulation simulation,
             Order order,
             boolean reserveMargin
@@ -340,10 +360,10 @@ public class OrderService {
                 kv("side", positionSide)
         );
 
-        return MarketOrderResponse.of(order, position);
+        return new OrderExecutionResult(position, MarketOrderResponse.of(order, position));
     }
 
-    private MarketOrderResponse executeWithOpenPosition(
+    private OrderExecutionResult executeWithOpenPosition(
             Position position,
             Simulation simulation,
             Order order,
@@ -355,7 +375,7 @@ public class OrderService {
         return reduceOrReversePosition(position, simulation, order);
     }
 
-    private MarketOrderResponse increasePosition(
+    private OrderExecutionResult increasePosition(
             Position position,
             Simulation simulation,
             Order order,
@@ -373,10 +393,10 @@ public class OrderService {
                 kv("position_id", position.getId())
         );
 
-        return MarketOrderResponse.of(order, position);
+        return new OrderExecutionResult(position, MarketOrderResponse.of(order, position));
     }
 
-    private MarketOrderResponse reduceOrReversePosition(
+    private OrderExecutionResult reduceOrReversePosition(
             Position position,
             Simulation simulation,
             Order order
@@ -401,14 +421,18 @@ public class OrderService {
                     kv("position_id", position.getId()),
                     kv("position_status", position.getStatus())
             );
-            return MarketOrderResponse.of(order, position, closeResult);
+            Position currentPosition = position.getStatus() == PositionStatus.OPEN ? position : null;
+            return new OrderExecutionResult(
+                    currentPosition,
+                    MarketOrderResponse.of(order, position, closeResult)
+            );
         }
 
         BigDecimal remainingQuantity = order.getQuantity().subtract(currentPositionQuantity)
                 .setScale(QUANTITY_SCALE, RoundingMode.DOWN);
         BigDecimal remainingMargin = calculateMargin(remainingQuantity, order.getLeverage(), order.getExecutedPrice());
         if (remainingMargin.compareTo(BigDecimal.ZERO) <= 0) {
-            return MarketOrderResponse.of(order, position, closeResult);
+            return new OrderExecutionResult(null, MarketOrderResponse.of(order, position, closeResult));
         }
         withdrawAvailableBalance(user.getId(), remainingMargin);
 
@@ -432,7 +456,16 @@ public class OrderService {
                 kv("opened_position_id", reversedPosition.getId())
         );
 
-        return MarketOrderResponse.of(order, reversedPosition, closeResult);
+        return new OrderExecutionResult(
+                reversedPosition,
+                MarketOrderResponse.of(order, reversedPosition, closeResult)
+        );
+    }
+
+    private record OrderExecutionResult(
+            Position currentPosition,
+            MarketOrderResponse response
+    ) {
     }
 
     private OrderSide parseOrderSide(String side) {
