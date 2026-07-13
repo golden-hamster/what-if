@@ -131,6 +131,47 @@ class CandleRepositoryTest {
     }
 
     @Test
+    void open_time_cursor_이전의_candle_page를_중복_없이_조회한다() {
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        for (int i = 0; i < 6; i++) {
+            LocalDateTime openTime = start.plusMinutes(i);
+            candleRepository.save(Candle.create(
+                    asset,
+                    "1m",
+                    openTime,
+                    openTime.plusSeconds(59),
+                    price(String.valueOf(100 + i)),
+                    price(String.valueOf(101 + i)),
+                    price(String.valueOf(99 + i)),
+                    price(String.valueOf(100 + i)),
+                    price("10"),
+                    price("1000")
+            ));
+        }
+
+        List<Candle> latestPage = candleRepository.findCandlePageBefore(
+                "BTC",
+                "1m",
+                start,
+                start.plusMinutes(6),
+                PageRequest.of(0, 3)
+        );
+        List<Candle> previousPage = candleRepository.findCandlePageBefore(
+                "BTC",
+                "1m",
+                start,
+                latestPage.get(latestPage.size() - 1).getOpenTime(),
+                PageRequest.of(0, 3)
+        );
+
+        assertThat(latestPage).extracting(Candle::getOpenTime)
+                .containsExactly(start.plusMinutes(5), start.plusMinutes(4), start.plusMinutes(3));
+        assertThat(previousPage).extracting(Candle::getOpenTime)
+                .containsExactly(start.plusMinutes(2), start.plusMinutes(1), start);
+    }
+
+    @Test
     void current_time_이후의_candle을_오름차순으로_조회한다() {
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);

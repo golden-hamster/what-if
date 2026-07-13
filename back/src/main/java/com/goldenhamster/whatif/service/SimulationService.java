@@ -3,6 +3,7 @@ package com.goldenhamster.whatif.service;
 import static net.logstash.logback.argument.StructuredArguments.kv;
 
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlePageResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
@@ -48,6 +49,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +79,8 @@ public class SimulationService {
     private static final LocalDateTime MIN_RANDOM_START_TIME = LocalDateTime.of(2020, 1, 1, 0, 0);
     private static final Set<Integer> ALLOWED_ADVANCE_COUNTS = Set.of(1, 5, 20, 50, 100);
     private static final int VISIBLE_BASE_CANDLE_LIMIT = 100;
+    private static final int DEFAULT_CANDLE_PAGE_SIZE = 500;
+    private static final int MAX_CANDLE_PAGE_SIZE = 1_000;
     private static final int RECENT_ORDER_LIMIT = 20;
     private static final long BASE_TIMEFRAME_MINUTES = 1L;
     private static final int MONEY_SCALE = 8;
@@ -122,16 +126,16 @@ public class SimulationService {
         return SimulationDetailResponse.of(simulation, stats, orders, positions);
     }
 
-    public SimulationCandlesResponse getSimulationCandlesByUserId(Long userId) {
-        Simulation simulation = findActiveSimulationByUserId(userId);
-        return getVisibleChartCandles(simulation);
-    }
-
-    public SimulationCandlesResponse getSimulationCandlesById(Long userId, Long simulationId) {
+    public SimulationCandlePageResponse getSimulationCandlePageById(
+            Long userId,
+            Long simulationId,
+            LocalDateTime before,
+            Integer limit
+    ) {
         Simulation simulation = findSimulationById(simulationId);
         validateOwner(userId, simulation);
         validateActiveSimulation(simulation);
-        return getVisibleChartCandles(simulation);
+        return getVisibleChartCandlePage(simulation, before, resolveCandlePageSize(limit));
     }
 
     public SimulationHistoryCandlesResponse getSimulationCandlesById(
@@ -303,6 +307,16 @@ public class SimulationService {
         }
     }
 
+    private int resolveCandlePageSize(Integer limit) {
+        if (limit == null) {
+            return DEFAULT_CANDLE_PAGE_SIZE;
+        }
+        if (limit < 1 || limit > MAX_CANDLE_PAGE_SIZE) {
+            throw new BadRequestException("캔들 페이지 크기는 1 이상 1000 이하여야 합니다.");
+        }
+        return limit;
+    }
+
     private Simulation findActiveSimulationByUserId(Long userId) {
         return simulationRepository.findByUserIdAndStatus(userId, SimulationStatus.ACTIVE)
                 .orElseThrow(SimulationNotFoundException::new);
@@ -403,7 +417,11 @@ public class SimulationService {
         return position;
     }
 
-    private SimulationCandlesResponse getVisibleChartCandles(Simulation simulation) {
+    private SimulationCandlePageResponse getVisibleChartCandlePage(
+            Simulation simulation,
+            LocalDateTime before,
+            int pageSize
+    ) {
         String assetSymbol = simulation.getAsset().getSymbol();
         List<Candle> initialCandles = candleQueryService.findLatestCandlesBefore(
                 assetSymbol,
@@ -411,20 +429,36 @@ public class SimulationService {
                 simulation.getStartTime(),
                 VISIBLE_BASE_CANDLE_LIMIT
         );
-        List<Candle> revealedCandles = candleQueryService.findCandlesBetween(
-                assetSymbol,
-                BASE_TIMEFRAME,
-                simulation.getStartTime(),
-                simulation.getCurrentTime()
-        );
-        List<Candle> baseCandles = new ArrayList<>(initialCandles);
-        baseCandles.addAll(revealedCandles);
-        if (baseCandles.isEmpty()) {
+        if (initialCandles.isEmpty()) {
             throw new CandleDataNotFoundException("시뮬레이션 캔들 데이터가 없습니다.");
         }
 
+        LocalDateTime visibleLowerBound = initialCandles.get(0).getOpenTime();
+        LocalDateTime pageUpperBound = resolveCandlePageUpperBound(before, simulation.getCurrentTime());
+        List<Candle> pageCandidates = candleRepository.findCandlePageBefore(
+                assetSymbol,
+                BASE_TIMEFRAME,
+                visibleLowerBound,
+                pageUpperBound,
+                PageRequest.of(0, pageSize + 1)
+        );
+        boolean hasMore = pageCandidates.size() > pageSize;
+        List<Candle> baseCandles = new ArrayList<>(
+                pageCandidates.subList(0, Math.min(pageSize, pageCandidates.size()))
+        );
+        Collections.reverse(baseCandles);
+
+        if (baseCandles.isEmpty()) {
+            return SimulationCandlePageResponse.of(
+                    simulation.getStartTime(),
+                    emptyCandlesByTimeframe(),
+                    null,
+                    false
+            );
+        }
+
         LocalDateTime windowStart = baseCandles.get(0).getOpenTime();
-        LocalDateTime windowEnd = simulation.getCurrentTime();
+        LocalDateTime windowEnd = calculateCandleAvailableTime(baseCandles.get(baseCandles.size() - 1));
         Map<String, List<Candle>> candlesByTimeframe = new LinkedHashMap<>();
         for (String timeframe : SUPPORTED_CANDLE_TIMEFRAMES) {
             if (BASE_TIMEFRAME.equals(timeframe)) {
@@ -443,7 +477,29 @@ public class SimulationService {
             );
         }
 
-        return SimulationCandlesResponse.of(simulation.getStartTime(), candlesByTimeframe);
+        LocalDateTime nextCursor = hasMore ? baseCandles.get(0).getOpenTime() : null;
+        return SimulationCandlePageResponse.of(
+                simulation.getStartTime(),
+                candlesByTimeframe,
+                nextCursor,
+                hasMore
+        );
+    }
+
+    private LocalDateTime resolveCandlePageUpperBound(
+            LocalDateTime before,
+            LocalDateTime currentTime
+    ) {
+        if (before == null || before.isAfter(currentTime)) {
+            return currentTime;
+        }
+        return before;
+    }
+
+    private Map<String, List<Candle>> emptyCandlesByTimeframe() {
+        Map<String, List<Candle>> candlesByTimeframe = new LinkedHashMap<>();
+        SUPPORTED_CANDLE_TIMEFRAMES.forEach(timeframe -> candlesByTimeframe.put(timeframe, List.of()));
+        return candlesByTimeframe;
     }
 
     private SimulationCandlesResponse getAdvancedChartCandles(
