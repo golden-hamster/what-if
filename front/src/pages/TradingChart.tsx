@@ -14,6 +14,7 @@ import {
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type LineData,
+  type LogicalRange,
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts'
@@ -27,6 +28,7 @@ interface TradingChartProps {
   candles: SimulationCandleResponse[]
   mode: 'candle' | 'line'
   orders: SimulationTradingOrderResponse[]
+  onLoadOlder?: () => void
   position: SimulationTradingPositionResponse | null
   revealedStartTime: string | null
 }
@@ -48,12 +50,18 @@ interface TimeAxisContext {
   revealedStartTime: string | null
 }
 
-type ChartDataApplyMode = 'append' | 'reset'
+type ChartDataApplyResult =
+  | { mode: 'append'; prependedCount: 0 }
+  | { mode: 'prepend'; prependedCount: number }
+  | { mode: 'reset'; prependedCount: 0 }
 
 const appendAnimationTargetDurationMs = 700
 const appendAnimationMinDelayMs = 8
 const appendAnimationMaxDelayMs = 28
+const initialVisibleCandleCount = 100
+const leftLoadThreshold = 10
 const millisecondsPerMinute = 60_000
+const chartRightOffset = 8
 
 const chartColors = {
   background: '#0b0e11',
@@ -67,6 +75,7 @@ const chartColors = {
 export function TradingChart({
   candles,
   mode,
+  onLoadOlder,
   orders,
   position,
   revealedStartTime,
@@ -78,6 +87,8 @@ export function TradingChart({
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
   const candleMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const lineMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
+  const onLoadOlderRef = useRef(onLoadOlder)
+  const hasNavigationIntentRef = useRef(false)
   const chartStateRef = useRef<{
     positionPriceLines: {
       candle: IPriceLine | null
@@ -101,11 +112,16 @@ export function TradingChart({
   }, [candles, revealedStartTime])
 
   useEffect(() => {
+    onLoadOlderRef.current = onLoadOlder
+  }, [onLoadOlder])
+
+  useEffect(() => {
     if (containerRef.current === null) {
       return
     }
 
-    const chart = createChart(containerRef.current, {
+    const container = containerRef.current
+    const chart = createChart(container, {
       autoSize: true,
       crosshair: {
         horzLine: {
@@ -173,7 +189,7 @@ export function TradingChart({
         borderVisible: true,
         fixLeftEdge: false,
         fixRightEdge: false,
-        rightOffset: 8,
+        rightOffset: chartRightOffset,
         secondsVisible: false,
         tickMarkFormatter: (time: Time) =>
           usesDateTimeAxis
@@ -230,8 +246,30 @@ export function TradingChart({
     candleMarkersRef.current = candleMarkers
     lineMarkersRef.current = lineMarkers
 
+    const markNavigationIntent = () => {
+      hasNavigationIntentRef.current = true
+    }
+    const handleVisibleRangeChange = (range: LogicalRange | null) => {
+      if (
+        range === null ||
+        range.from > leftLoadThreshold ||
+        !hasNavigationIntentRef.current
+      ) {
+        return
+      }
+
+      hasNavigationIntentRef.current = false
+      onLoadOlderRef.current?.()
+    }
+    container.addEventListener('pointerdown', markNavigationIntent)
+    container.addEventListener('wheel', markNavigationIntent, { passive: true })
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleVisibleRangeChange)
+
     return () => {
       cancelAppendAnimation(chartStateRef.current)
+      container.removeEventListener('pointerdown', markNavigationIntent)
+      container.removeEventListener('wheel', markNavigationIntent)
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange)
       chart.remove()
       chartRef.current = null
       candleSeriesRef.current = null
@@ -267,7 +305,8 @@ export function TradingChart({
       return
     }
 
-    const applyMode = applyChartData(
+    const previousVisibleRange = chart.timeScale().getVisibleLogicalRange()
+    const applyResult = applyChartData(
       candleSeries,
       lineSeries,
       volumeSeries,
@@ -279,8 +318,13 @@ export function TradingChart({
     lineMarkers.setMarkers(markerData)
     candleSeries.applyOptions({ visible: mode === 'candle' })
     lineSeries.applyOptions({ visible: mode === 'line' })
-    if (applyMode === 'reset') {
-      chart.timeScale().fitContent()
+    if (applyResult.mode === 'prepend' && previousVisibleRange !== null) {
+      chart.timeScale().setVisibleLogicalRange({
+        from: previousVisibleRange.from + applyResult.prependedCount,
+        to: previousVisibleRange.to + applyResult.prependedCount,
+      })
+    } else if (applyResult.mode === 'reset') {
+      setInitialVisibleRange(chart, candles.length)
     }
     chartStateRef.current.previousCandles = candles
   }, [candles, markerData, mode, usesDateTimeAxis])
@@ -327,6 +371,7 @@ export function TradingChart({
     <div
       aria-label={mode === 'candle' ? '표시 중인 캔들 OHLC 흐름' : '표시 중인 캔들 종가 흐름'}
       className="candle-chart trading-view-chart"
+      data-candle-count={candles.length}
       ref={containerRef}
     />
   )
@@ -392,8 +437,19 @@ function applyChartData(
     renderedCandleCount: number
   },
   nextCandles: SimulationCandleResponse[],
-): ChartDataApplyMode {
+): ChartDataApplyResult {
   const previousCandles = chartState.previousCandles
+  const prependedCount = getPrependedCandleCount(previousCandles, nextCandles)
+
+  if (prependedCount > 0) {
+    cancelAppendAnimation(chartState)
+    const nextChartData = getTradingChartData(nextCandles)
+    candleSeries.setData(nextChartData.candleData)
+    lineSeries.setData(nextChartData.lineData)
+    volumeSeries.setData(nextChartData.volumeData)
+    chartState.renderedCandleCount = nextCandles.length
+    return { mode: 'prepend', prependedCount }
+  }
 
   if (!canAppendCandles(previousCandles, nextCandles)) {
     cancelAppendAnimation(chartState)
@@ -402,11 +458,11 @@ function applyChartData(
     lineSeries.setData(nextChartData.lineData)
     volumeSeries.setData(nextChartData.volumeData)
     chartState.renderedCandleCount = nextCandles.length
-    return 'reset'
+    return { mode: 'reset', prependedCount: 0 }
   }
 
   if (nextCandles.length <= chartState.renderedCandleCount) {
-    return 'append'
+    return { mode: 'append', prependedCount: 0 }
   }
 
   animateAppendedCandles(
@@ -418,7 +474,19 @@ function applyChartData(
     chartState.renderedCandleCount,
   )
 
-  return 'append'
+  return { mode: 'append', prependedCount: 0 }
+}
+
+function setInitialVisibleRange(chart: IChartApi, candleCount: number) {
+  if (candleCount <= initialVisibleCandleCount) {
+    chart.timeScale().fitContent()
+    return
+  }
+
+  chart.timeScale().setVisibleLogicalRange({
+    from: candleCount - initialVisibleCandleCount,
+    to: candleCount - 1 + chartRightOffset,
+  })
 }
 
 function animateAppendedCandles(
@@ -498,6 +566,28 @@ function canAppendCandles(
     isSameCandlePosition(previousFirstCandle, nextFirstCandle) &&
     isSameCandlePosition(previousLastCandle, nextPreviousLastCandle)
   )
+}
+
+function getPrependedCandleCount(
+  previousCandles: SimulationCandleResponse[] | null,
+  nextCandles: SimulationCandleResponse[],
+): number {
+  if (
+    previousCandles === null ||
+    previousCandles.length === 0 ||
+    nextCandles.length <= previousCandles.length
+  ) {
+    return 0
+  }
+
+  const prependedCount = nextCandles.length - previousCandles.length
+  const nextPreviousFirstCandle = nextCandles[prependedCount]
+  const nextPreviousLastCandle = nextCandles[nextCandles.length - 1]
+
+  return isSameCandlePosition(previousCandles[0], nextPreviousFirstCandle) &&
+    isSameCandlePosition(previousCandles[previousCandles.length - 1], nextPreviousLastCandle)
+    ? prependedCount
+    : 0
 }
 
 function isSameCandlePosition(

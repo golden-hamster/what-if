@@ -144,6 +144,24 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
             from Candle c
             where c.asset.symbol = :assetSymbol
               and c.timeframe = :timeframe
+              and c.openTime >= :lowerBound
+              and c.openTime < :beforeTime
+              and c.closeTime < :beforeTime
+            order by c.openTime desc
+            """)
+    List<Candle> findCandlePageBefore(
+            @Param("assetSymbol") String assetSymbol,
+            @Param("timeframe") String timeframe,
+            @Param("lowerBound") LocalDateTime lowerBound,
+            @Param("beforeTime") LocalDateTime beforeTime,
+            Pageable pageable
+    );
+
+    @Query("""
+            select c
+            from Candle c
+            where c.asset.symbol = :assetSymbol
+              and c.timeframe = :timeframe
               and c.openTime >= :currentTime
             order by c.openTime asc
             """)

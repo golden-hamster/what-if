@@ -4,7 +4,7 @@ import com.goldenhamster.whatif.dto.ApiResponse;
 import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
-import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlePageResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationHistoryCandlesResponse;
@@ -19,7 +19,9 @@ import com.goldenhamster.whatif.service.AiSummaryService;
 import com.goldenhamster.whatif.service.SimulationService;
 import com.goldenhamster.whatif.service.SimulationStatsService;
 import jakarta.validation.Valid;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -57,11 +59,20 @@ public class SimulationController {
     }
 
     @GetMapping(value = "/{simulationId}/candles", params = "!timeframe")
-    public ResponseEntity<ApiResponse<SimulationCandlesResponse>> getSimulationCandles(
+    public ResponseEntity<ApiResponse<SimulationCandlePageResponse>> getSimulationCandles(
             @AuthenticationPrincipal AuthUser authUser,
-            @PathVariable Long simulationId
+            @PathVariable Long simulationId,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime before,
+            @RequestParam(required = false) Integer limit
     ) {
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesById(authUser.id(), simulationId);
+        SimulationCandlePageResponse response = simulationService.getSimulationCandlePageById(
+                authUser.id(),
+                simulationId,
+                before,
+                limit
+        );
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

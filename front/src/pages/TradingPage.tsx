@@ -1,4 +1,11 @@
-import { lazy, Suspense, type CSSProperties, type FormEvent, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  type CSSProperties,
+  type FormEvent,
+  useRef,
+  useState,
+} from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -24,6 +31,7 @@ import {
 import type {
   SimulationAdvanceCount,
   SimulationAdvanceResponse,
+  SimulationCandlePageResponse,
   SimulationCandleResponse,
   SimulationCandlesResponse,
   SimulationDetailResponse,
@@ -55,6 +63,11 @@ const TradingChart = lazy(() =>
 type ChartMode = 'candle' | 'line'
 type TradingDockTab = 'open-orders' | 'order-history' | 'position-history' | 'positions' | 'trade-history'
 type TradingDockTabItem = { id: TradingDockTab; label: string }
+type OlderCandlePageRequest = {
+  cursor: string
+  requestKey: string
+  simulationId: number
+}
 
 const tradingDockTabs: TradingDockTabItem[] = [
   { id: 'positions', label: 'Positions' },
@@ -95,6 +108,7 @@ const usdFormatter = new Intl.NumberFormat('en-US', {
 
 export function TradingPage() {
   const queryClient = useQueryClient()
+  const requestedCandlePageKeysRef = useRef(new Set<string>())
   const { simulationId } = useParams()
   const routeSimulationId = parseSimulationId(simulationId)
   const [chartMode, setChartMode] = useState<ChartMode>('candle')
@@ -154,14 +168,32 @@ export function TradingPage() {
   const advanceMutation = useMutation<SimulationAdvanceResponse, Error, SimulationAdvanceCount>({
     mutationFn: (count) => advanceSimulation(getRequiredSimulationId(routeSimulationId), count),
     onSuccess: (response) => {
-      queryClient.setQueryData<SimulationCandlesResponse>(
+      queryClient.setQueryData<SimulationCandlePageResponse>(
         activeCandlesQueryKey,
-        (currentCandles) => mergeCandlesByTimeframe(currentCandles, response),
+        (currentCandles) => mergeCandlePageWithDelta(currentCandles, response),
       )
       queryClient.setQueryData<SimulationTradingResponse>(
         activeTradingQueryKey,
         response.trading,
       )
+    },
+  })
+
+  const olderCandlesMutation = useMutation<
+    SimulationCandlePageResponse,
+    Error,
+    OlderCandlePageRequest
+  >({
+    mutationFn: ({ cursor, simulationId: targetSimulationId }) =>
+      getSimulationCandles(targetSimulationId, cursor),
+    onSuccess: (olderPage, request) => {
+      queryClient.setQueryData<SimulationCandlePageResponse>(
+        simulationCandlesQueryKey(request.simulationId),
+        (currentPage) => mergeCandlePages(currentPage, olderPage),
+      )
+    },
+    onSettled: (_olderPage, _error, request) => {
+      requestedCandlePageKeysRef.current.delete(request.requestKey)
     },
   })
 
@@ -246,6 +278,7 @@ export function TradingPage() {
   const orderErrorMessage = getNullableErrorMessage(orderMutation.error)
   const closeAllErrorMessage = getNullableErrorMessage(closeAllMutation.error)
   const finishErrorMessage = getNullableErrorMessage(finishMutation.error)
+  const olderCandlesErrorMessage = getNullableErrorMessage(olderCandlesMutation.error)
   const tradingState = isHistorySimulation ? historyTradingState : activeTradingQuery.data
   const isTradingLoading =
     simulationDetailQuery.isLoading ||
@@ -264,7 +297,8 @@ export function TradingPage() {
     isSimulationClosed ||
     isCandlesLoading ||
     isCandlesError ||
-    advanceMutation.isPending
+    advanceMutation.isPending ||
+    olderCandlesMutation.isPending
   const currentTimeframe = selectedTimeframe
   const currentPosition = tradingState?.position ?? null
   const tradingOrders = tradingState?.orders ?? emptyTradingOrders
@@ -308,6 +342,29 @@ export function TradingPage() {
 
     advanceMutation.reset()
     advanceMutation.mutate(selectedAdvanceCount)
+  }
+
+  function handleLoadOlderCandles() {
+    if (
+      routeSimulationId === null ||
+      isHistorySimulation ||
+      advanceMutation.isPending ||
+      olderCandlesMutation.isPending ||
+      activeCandlesQuery.data?.hasMore !== true ||
+      activeCandlesQuery.data.nextCursor === null
+    ) {
+      return
+    }
+
+    const cursor = activeCandlesQuery.data.nextCursor
+    const requestKey = `${routeSimulationId}:${cursor}`
+    if (requestedCandlePageKeysRef.current.has(requestKey)) {
+      return
+    }
+
+    requestedCandlePageKeysRef.current.add(requestKey)
+    olderCandlesMutation.reset()
+    olderCandlesMutation.mutate({ cursor, requestKey, simulationId: routeSimulationId })
   }
 
   function handleOrderSubmit(event: FormEvent<HTMLFormElement>) {
@@ -519,6 +576,12 @@ export function TradingPage() {
                   </p>
                 ) : null}
 
+                {olderCandlesErrorMessage !== null ? (
+                  <p className="error-message" role="alert">
+                    {olderCandlesErrorMessage}
+                  </p>
+                ) : null}
+
                 {candles.length > 0 ? (
                   <Suspense
                     fallback={
@@ -534,6 +597,7 @@ export function TradingPage() {
                       orders={tradingOrders}
                       position={currentPosition}
                       revealedStartTime={isSimulationClosed ? (finishResult?.startTime ?? null) : null}
+                      onLoadOlder={isHistorySimulation ? undefined : handleLoadOlderCandles}
                     />
                   </Suspense>
                 ) : (
@@ -1138,6 +1202,35 @@ function toFinishResponseFromDetail(detail: SimulationDetailResponse): Simulatio
     simulationId: simulation.simulationId,
     startTime: simulation.startTime,
     status: simulation.status,
+  }
+}
+
+function mergeCandlePageWithDelta(
+  currentPage: SimulationCandlePageResponse | undefined,
+  delta: SimulationCandlesResponse,
+): SimulationCandlePageResponse | undefined {
+  if (currentPage === undefined) {
+    return undefined
+  }
+
+  return {
+    ...currentPage,
+    candlesByTimeframe: mergeCandlesByTimeframe(currentPage, delta).candlesByTimeframe,
+  }
+}
+
+function mergeCandlePages(
+  currentPage: SimulationCandlePageResponse | undefined,
+  olderPage: SimulationCandlePageResponse,
+): SimulationCandlePageResponse {
+  if (currentPage === undefined) {
+    return olderPage
+  }
+
+  return {
+    candlesByTimeframe: mergeCandlesByTimeframe(currentPage, olderPage).candlesByTimeframe,
+    hasMore: olderPage.hasMore,
+    nextCursor: olderPage.nextCursor,
   }
 }
 

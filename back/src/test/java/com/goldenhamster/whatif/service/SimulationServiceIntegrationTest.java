@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.goldenhamster.whatif.dto.order.request.LimitOrderCreateRequest;
 import com.goldenhamster.whatif.dto.order.request.MarketOrderCreateRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
+import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlePageResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandleResponse;
-import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationDetailResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationFinishResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationHistoryCandlesResponse;
@@ -42,6 +42,7 @@ import com.goldenhamster.whatif.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -335,7 +336,7 @@ class SimulationServiceIntegrationTest {
     }
 
     @Test
-    void active_simulation_캔들_조회는_초기_참고_캔들과_이미_공개된_캔들을_함께_복구한다() {
+    void active_simulation_캔들_조회는_최근_페이지부터_초기_참고_캔들까지_커서로_복구한다() {
         User user = createUserWithAccount("user7");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
@@ -345,6 +346,7 @@ class SimulationServiceIntegrationTest {
         for (int i = 0; i < 5; i++) {
             saveCandle(asset, start.plusMinutes(i), String.valueOf(2000 + i));
         }
+        saveCandle(asset, start.plusMinutes(5), "9999");
         saveCandle(asset, "5m", start, "5000");
         saveCandle(asset, "5m", start.plusMinutes(5), "5005");
         Simulation simulation = Simulation.create(
@@ -356,19 +358,77 @@ class SimulationServiceIntegrationTest {
         simulation.changeCurrentTime(start.plusMinutes(5));
         simulationRepository.save(simulation);
 
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
-        List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
-        List<SimulationCandleResponse> fiveMinuteCandles = response.candlesByTimeframe().get("5m");
+        SimulationCandlePageResponse latestPage = simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                null,
+                50
+        );
+        SimulationCandlePageResponse middlePage = simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                latestPage.nextCursor(),
+                50
+        );
+        SimulationCandlePageResponse oldestPage = simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                middlePage.nextCursor(),
+                50
+        );
+        List<SimulationCandleResponse> allCandles = new ArrayList<>();
+        allCandles.addAll(oldestPage.candlesByTimeframe().get("1m"));
+        allCandles.addAll(middlePage.candlesByTimeframe().get("1m"));
+        allCandles.addAll(latestPage.candlesByTimeframe().get("1m"));
 
-        assertThat(response.candlesByTimeframe().keySet())
+        assertThat(latestPage.candlesByTimeframe().keySet())
                 .containsExactly("1m", "5m", "15m", "30m", "1h", "6h", "1d");
-        assertThat(oneMinuteCandles).hasSize(105);
-        assertThat(oneMinuteCandles).extracting("openPrice")
+        assertThat(latestPage.candlesByTimeframe().get("1m")).hasSize(50);
+        assertThat(middlePage.candlesByTimeframe().get("1m")).hasSize(50);
+        assertThat(oldestPage.candlesByTimeframe().get("1m")).hasSize(5);
+        assertThat(latestPage.hasMore()).isTrue();
+        assertThat(middlePage.hasMore()).isTrue();
+        assertThat(oldestPage.hasMore()).isFalse();
+        assertThat(oldestPage.nextCursor()).isNull();
+        assertThat(allCandles).hasSize(105);
+        assertThat(allCandles).extracting("startSequence").doesNotHaveDuplicates();
+        assertThat(allCandles).extracting("openPrice")
                 .startsWith(price("1010"))
-                .endsWith(price("2000"), price("2001"), price("2002"), price("2003"), price("2004"));
-        assertThat(fiveMinuteCandles).hasSize(1);
-        assertThat(fiveMinuteCandles).extracting("openPrice")
+                .endsWith(price("2000"), price("2001"), price("2002"), price("2003"), price("2004"))
+                .doesNotContain(price("9999"));
+        assertThat(latestPage.candlesByTimeframe().get("5m")).hasSize(1);
+        assertThat(latestPage.candlesByTimeframe().get("5m")).extracting("openPrice")
                 .containsExactly(price("5000"));
+    }
+
+    @Test
+    void active_simulation_캔들_페이지_크기는_1개부터_1000개까지만_허용한다() {
+        User user = createUserWithAccount("user-candle-page-limit");
+        Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
+        LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
+        Simulation simulation = simulationRepository.save(Simulation.create(
+                user,
+                asset,
+                start,
+                price("100000.00000000")
+        ));
+
+        assertThatThrownBy(() -> simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                null,
+                0
+        ))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("캔들 페이지 크기는 1 이상 1000 이하여야 합니다.");
+        assertThatThrownBy(() -> simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                null,
+                1_001
+        ))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("캔들 페이지 크기는 1 이상 1000 이하여야 합니다.");
     }
 
     @Test
@@ -395,14 +455,19 @@ class SimulationServiceIntegrationTest {
         saveCandle(asset, "5m", start.plusMinutes(5), "105");
         saveCandle(asset, "5m", start.plusMinutes(10), "110");
         saveCandle(asset, "5m", start.plusMinutes(15), "115");
-        simulationRepository.save(Simulation.create(
+        Simulation simulation = simulationRepository.save(Simulation.create(
                 user,
                 asset,
                 start.plusMinutes(15),
                 new BigDecimal("100000.00000000")
         ));
 
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
+        SimulationCandlePageResponse response = simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                null,
+                null
+        );
         List<SimulationCandleResponse> oneMinuteCandles = response.candlesByTimeframe().get("1m");
         List<SimulationCandleResponse> fiveMinuteCandles = response.candlesByTimeframe().get("5m");
 
@@ -426,14 +491,19 @@ class SimulationServiceIntegrationTest {
             saveCandle(asset, "1m", visibleStart.plusMinutes(i), String.valueOf(100 + i));
         }
         saveCandle(asset, "1d", dayStart, "1000");
-        simulationRepository.save(Simulation.create(
+        Simulation simulation = simulationRepository.save(Simulation.create(
                 user,
                 asset,
                 LocalDateTime.of(2021, 1, 2, 0, 0),
                 new BigDecimal("100000.00000000")
         ));
 
-        SimulationCandlesResponse response = simulationService.getSimulationCandlesByUserId(user.getId());
+        SimulationCandlePageResponse response = simulationService.getSimulationCandlePageById(
+                user.getId(),
+                simulation.getId(),
+                null,
+                null
+        );
         List<SimulationCandleResponse> oneDayCandles = response.candlesByTimeframe().get("1d");
 
         assertThat(response.candlesByTimeframe().get("1m")).hasSize(100);

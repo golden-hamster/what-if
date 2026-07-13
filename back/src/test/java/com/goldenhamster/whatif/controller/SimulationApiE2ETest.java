@@ -322,6 +322,8 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1h']").isArray())
                 .andExpect(jsonPath("$.data.candlesByTimeframe['6h']").isArray())
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1d']").isArray())
+                .andExpect(jsonPath("$.data.hasMore").value(false))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist())
                 .andExpect(jsonPath("$.data.startTime").doesNotExist())
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist())
                 .andExpect(jsonPath("$.data.candlesByTimeframe['1m'][0].openTime").doesNotExist())
@@ -334,7 +336,9 @@ class SimulationApiE2ETest {
         String token = signupAndExtractToken(username, "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
-        saveCandle(asset, "1m", start, "10.00000000");
+        for (int i = 0; i < 15; i++) {
+            saveCandle(asset, "1m", start.plusMinutes(i), String.valueOf(10 + i));
+        }
         saveCandle(asset, "5m", start, "100.00000000");
         saveCandle(asset, "5m", start.plusMinutes(5), "105.00000000");
         saveCandle(asset, "5m", start.plusMinutes(10), "110.00000000");
@@ -346,7 +350,7 @@ class SimulationApiE2ETest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("OK"))
-                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'].length()").value(1))
+                .andExpect(jsonPath("$.data.candlesByTimeframe['1m'].length()").value(15))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['5m'].length()").value(3))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['5m'][0].sequence").value(1))
                 .andExpect(jsonPath("$.data.candlesByTimeframe['5m'][0].openPrice").value(100.00000000))
