@@ -1,0 +1,54 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: whatif-performance-mysql
+    cpus: 2.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PERF_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: whatif
+    command:
+      - --innodb-buffer-pool-size=536870912
+      - --max-connections=50
+      - --performance-schema=ON
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    image: ${PERF_APP_IMAGE:-whatif-performance:after}
+    build:
+      context: ./back
+      dockerfile: Dockerfile.performance
+    container_name: whatif-performance-app
+    cpus: 2.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms512m -Xmx512m
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whatif?rewriteBatchedStatements=true
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 10
+      DB_USERNAME: root
+      DB_PASSWORD: ${PERF_DB_ROOT_PASSWORD}
+      JWT_SECRET_KEY: ${PERF_JWT_SECRET_KEY}
+      JWT_ACCESS_TOKEN_EXPIRATION_MILLIS: 86400000
+      CANDLE_IMPORT_ENABLED: "false"
+      OUTBOX_SCHEDULER_ENABLED: "false"
+      OPENAI_STORE: "false"
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+    external: true
+    name: ${PERF_MYSQL_VOLUME:-whatif_performance_mysql_data}
