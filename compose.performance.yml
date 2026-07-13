@@ -13,7 +13,7 @@ services:
       - --max-connections=50
       - --performance-schema=ON
     ports:
-      - "3306:3306"
+      - "${PERF_DB_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -43,7 +43,7 @@ services:
       OUTBOX_SCHEDULER_ENABLED: "false"
       OPENAI_STORE: "false"
     ports:
-      - "8080:8080"
+      - "${PERF_APP_PORT:-8080}:8080"
     depends_on:
       mysql:
         condition: service_healthy

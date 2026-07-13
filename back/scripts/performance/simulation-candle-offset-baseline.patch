@@ -1,0 +1,72 @@
+diff --git a/back/src/main/java/com/goldenhamster/whatif/repository/CandleRepository.java b/back/src/main/java/com/goldenhamster/whatif/repository/CandleRepository.java
+--- a/back/src/main/java/com/goldenhamster/whatif/repository/CandleRepository.java
++++ b/back/src/main/java/com/goldenhamster/whatif/repository/CandleRepository.java
+@@ -9,6 +9,7 @@ import java.util.List;
+ import java.util.Optional;
+ import java.util.Set;
+ import org.springframework.data.domain.Pageable;
++import org.springframework.data.domain.Slice;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ import org.springframework.data.jpa.repository.Query;
+ import org.springframework.data.repository.query.Param;
+@@ -157,6 +158,24 @@ public interface CandleRepository extends JpaRepository<Candle, Long> {
+             Pageable pageable
+     );
+ 
++    @Query("""
++            select c
++            from Candle c
++            where c.asset.symbol = :assetSymbol
++              and c.timeframe = :timeframe
++              and c.openTime >= :lowerBound
++              and c.openTime < :currentTime
++              and c.closeTime < :currentTime
++            order by c.openTime desc
++            """)
++    Slice<Candle> findCandlePageWithOffset(
++            @Param("assetSymbol") String assetSymbol,
++            @Param("timeframe") String timeframe,
++            @Param("lowerBound") LocalDateTime lowerBound,
++            @Param("currentTime") LocalDateTime currentTime,
++            Pageable pageable
++    );
++
+     @Query("""
+             select c
+             from Candle c
+diff --git a/back/src/main/java/com/goldenhamster/whatif/service/SimulationService.java b/back/src/main/java/com/goldenhamster/whatif/service/SimulationService.java
+--- a/back/src/main/java/com/goldenhamster/whatif/service/SimulationService.java
++++ b/back/src/main/java/com/goldenhamster/whatif/service/SimulationService.java
+@@ -62,6 +62,7 @@ import lombok.RequiredArgsConstructor;
+ import lombok.extern.slf4j.Slf4j;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.data.domain.PageRequest;
++import org.springframework.data.domain.Slice;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -435,17 +436,17 @@ public class SimulationService {
+ 
+         LocalDateTime visibleLowerBound = initialCandles.get(0).getOpenTime();
+         LocalDateTime pageUpperBound = resolveCandlePageUpperBound(before, simulation.getCurrentTime());
+-        List<Candle> pageCandidates = candleRepository.findCandlePageBefore(
++        long skippedMinutes = ChronoUnit.MINUTES.between(pageUpperBound, simulation.getCurrentTime());
++        int pageNumber = Math.toIntExact(skippedMinutes / pageSize);
++        Slice<Candle> page = candleRepository.findCandlePageWithOffset(
+                 assetSymbol,
+                 BASE_TIMEFRAME,
+                 visibleLowerBound,
+-                pageUpperBound,
+-                PageRequest.of(0, pageSize + 1)
+-        );
+-        boolean hasMore = pageCandidates.size() > pageSize;
+-        List<Candle> baseCandles = new ArrayList<>(
+-                pageCandidates.subList(0, Math.min(pageSize, pageCandidates.size()))
++                simulation.getCurrentTime(),
++                PageRequest.of(pageNumber, pageSize)
+         );
++        boolean hasMore = page.hasNext();
++        List<Candle> baseCandles = new ArrayList<>(page.getContent());
+         Collections.reverse(baseCandles);
+ 
+         if (baseCandles.isEmpty()) {
