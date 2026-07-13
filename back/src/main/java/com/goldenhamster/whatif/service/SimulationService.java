@@ -43,7 +43,9 @@ import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -457,6 +459,10 @@ public class SimulationService {
                 candlesByTimeframe.put(timeframe, baseCandles);
                 continue;
             }
+            if (!crossesTimeframeBoundary(timeframe, previousCurrentTime, nextCurrentTime)) {
+                candlesByTimeframe.put(timeframe, List.of());
+                continue;
+            }
 
             candlesByTimeframe.put(
                     timeframe,
@@ -470,6 +476,36 @@ public class SimulationService {
         }
 
         return SimulationCandlesResponse.of(simulation.getStartTime(), candlesByTimeframe);
+    }
+
+    private boolean crossesTimeframeBoundary(
+            String timeframe,
+            LocalDateTime previousCurrentTime,
+            LocalDateTime nextCurrentTime
+    ) {
+        long timeframeSeconds = Duration.ofMinutes(minutesOf(timeframe)).toSeconds();
+        long previousTimeframe = Math.floorDiv(
+                previousCurrentTime.toEpochSecond(ZoneOffset.UTC),
+                timeframeSeconds
+        );
+        long nextTimeframe = Math.floorDiv(
+                nextCurrentTime.toEpochSecond(ZoneOffset.UTC),
+                timeframeSeconds
+        );
+        return previousTimeframe < nextTimeframe;
+    }
+
+    private long minutesOf(String timeframe) {
+        return switch (timeframe) {
+            case "1m" -> 1L;
+            case "5m" -> 5L;
+            case "15m" -> 15L;
+            case "30m" -> 30L;
+            case "1h" -> 60L;
+            case "6h" -> 360L;
+            case "1d" -> 1_440L;
+            default -> throw new IllegalArgumentException("Unsupported timeframe: " + timeframe);
+        };
     }
 
     private LocalDateTime calculateCandleAvailableTime(Candle candle) {

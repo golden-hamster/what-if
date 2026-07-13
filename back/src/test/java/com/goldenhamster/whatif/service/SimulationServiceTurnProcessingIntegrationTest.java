@@ -2,7 +2,11 @@ package com.goldenhamster.whatif.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -29,11 +33,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -62,7 +70,7 @@ class SimulationServiceTurnProcessingIntegrationTest {
     @Autowired
     private AssetRepository assetRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private CandleRepository candleRepository;
 
     @Autowired
@@ -124,6 +132,71 @@ class SimulationServiceTurnProcessingIntegrationTest {
     }
 
     @Test
+    void 상위_timeframe_경계를_넘지_않으면_상위_candle을_조회하지_않는다() {
+        LocalDateTime currentTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        TurnFixture fixture = createFixture("no-timeframe-boundary-user", currentTime, 1);
+        clearInvocations(candleRepository);
+
+        SimulationAdvanceResponse response = simulationService.advanceSimulationById(
+                fixture.user().getId(),
+                fixture.simulation().getId(),
+                1
+        );
+
+        assertThat(response.candlesByTimeframe().get("1m")).hasSize(1);
+        assertThat(response.candlesByTimeframe()).containsOnlyKeys(
+                "1m", "5m", "15m", "30m", "1h", "6h", "1d"
+        );
+        assertThat(response.candlesByTimeframe().get("5m")).isEmpty();
+        assertThat(response.candlesByTimeframe().get("15m")).isEmpty();
+        assertThat(response.candlesByTimeframe().get("30m")).isEmpty();
+        assertThat(response.candlesByTimeframe().get("1h")).isEmpty();
+        assertThat(response.candlesByTimeframe().get("6h")).isEmpty();
+        assertThat(response.candlesByTimeframe().get("1d")).isEmpty();
+        verify(candleRepository, never())
+                .findCandlesOverlapping(anyString(), anyString(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("upperTimeframeBoundaries")
+    void 새_candle이_완성되는_경계의_상위_timeframe만_조회한다(
+            LocalDateTime currentTime,
+            List<String> expectedTimeframes
+    ) {
+        TurnFixture fixture = createFixture(
+                "timeframe-boundary-user-" + expectedTimeframes.size(),
+                currentTime,
+                1
+        );
+        clearInvocations(candleRepository);
+
+        simulationService.advanceSimulationById(
+                fixture.user().getId(),
+                fixture.simulation().getId(),
+                1
+        );
+
+        assertThat(captureQueriedTimeframes(expectedTimeframes.size()))
+                .containsExactlyElementsOf(expectedTimeframes);
+    }
+
+    @Test
+    void 여러_경계를_포함해_진행하면_구간에서_완성된_상위_timeframe만_조회한다() {
+        LocalDateTime currentTime = LocalDateTime.of(2021, 1, 1, 0, 1);
+        TurnFixture fixture = createFixture("multiple-timeframe-boundary-user", currentTime, 100);
+        clearInvocations(candleRepository);
+
+        simulationService.advanceSimulationById(
+                fixture.user().getId(),
+                fixture.simulation().getId(),
+                100
+        );
+
+        assertThat(captureQueriedTimeframes(4))
+                .containsExactly("5m", "15m", "30m", "1h");
+    }
+
+    @Test
     void 같은_캔들에서_여러_PENDING_주문이_체결되면_갱신된_포지션을_다음_주문에_사용한다() {
         TurnFixture fixture = createFixture("turn-sequential-orders-user", 1);
         orderService.createLimitOrder(
@@ -170,11 +243,40 @@ class SimulationServiceTurnProcessingIntegrationTest {
         );
     }
 
+    private List<String> captureQueriedTimeframes(int invocationCount) {
+        ArgumentCaptor<String> timeframeCaptor = ArgumentCaptor.forClass(String.class);
+        verify(candleRepository, times(invocationCount)).findCandlesOverlapping(
+                eq("BTC"),
+                timeframeCaptor.capture(),
+                any(LocalDateTime.class),
+                any(LocalDateTime.class),
+                any(LocalDateTime.class)
+        );
+        return timeframeCaptor.getAllValues();
+    }
+
+    private static Stream<Arguments> upperTimeframeBoundaries() {
+        return Stream.of(
+                Arguments.of(LocalDateTime.of(2021, 1, 1, 0, 4), List.of("5m")),
+                Arguments.of(LocalDateTime.of(2021, 1, 1, 0, 14), List.of("5m", "15m")),
+                Arguments.of(LocalDateTime.of(2021, 1, 1, 0, 29), List.of("5m", "15m", "30m")),
+                Arguments.of(LocalDateTime.of(2021, 1, 1, 0, 59), List.of("5m", "15m", "30m", "1h")),
+                Arguments.of(LocalDateTime.of(2021, 1, 1, 5, 59), List.of("5m", "15m", "30m", "1h", "6h")),
+                Arguments.of(
+                        LocalDateTime.of(2021, 1, 1, 23, 59),
+                        List.of("5m", "15m", "30m", "1h", "6h", "1d")
+                )
+        );
+    }
+
     private TurnFixture createFixture(String username, int candleCount) {
+        return createFixture(username, LocalDateTime.of(2021, 1, 1, 0, 0), candleCount);
+    }
+
+    private TurnFixture createFixture(String username, LocalDateTime startTime, int candleCount) {
         User user = userRepository.save(User.create(username, "password", "이삭"));
         accountRepository.save(Account.createInitial(user, INITIAL_BALANCE));
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
-        LocalDateTime startTime = LocalDateTime.of(2021, 1, 1, 0, 0);
         Simulation simulation = simulationRepository.save(Simulation.create(user, asset, startTime, INITIAL_BALANCE));
         candleRepository.saveAll(createCandles(asset, startTime, candleCount));
         return new TurnFixture(user, simulation, startTime);
