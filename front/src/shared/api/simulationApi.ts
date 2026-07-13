@@ -31,6 +31,11 @@ export interface SimulationCandlesResponse {
   candlesByTimeframe: Record<SimulationTimeframe, SimulationCandleResponse[]>
 }
 
+export interface SimulationCandlePageResponse extends SimulationCandlesResponse {
+  hasMore: boolean
+  nextCursor: string | null
+}
+
 export interface SimulationHistoryCandleResponse {
   closePrice: number | string
   closeTime: string
@@ -221,9 +226,19 @@ export async function getMySimulations(): Promise<SimulationListResponse> {
 
 export async function getSimulationCandles(
   simulationId: number,
-): Promise<SimulationCandlesResponse> {
-  const response = await request<SimulationCandlesResponse>(
-    `/api/simulations/${simulationId}/candles`,
+  before?: string,
+  limit?: number,
+): Promise<SimulationCandlePageResponse> {
+  const searchParams = new URLSearchParams()
+  if (before !== undefined) {
+    searchParams.set('before', before)
+  }
+  if (limit !== undefined) {
+    searchParams.set('limit', String(limit))
+  }
+  const query = searchParams.size > 0 ? `?${searchParams.toString()}` : ''
+  const response = await request<SimulationCandlePageResponse>(
+    `/api/simulations/${simulationId}/candles${query}`,
   )
   return response.data
 }
