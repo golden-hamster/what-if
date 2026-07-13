@@ -1,0 +1,5 @@
+.gradle
+.agents
+build
+bin
+*.log

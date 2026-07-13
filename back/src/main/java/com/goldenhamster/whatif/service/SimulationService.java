@@ -199,7 +199,13 @@ public class SimulationService {
             throw new CandleDataNotFoundException("진행할 캔들 데이터가 없습니다.");
         }
 
-        processOrdersAndLiquidation(simulation, candles);
+        List<Order> pendingOrders = new ArrayList<>(
+                orderRepository.findPendingLimitOrdersBySimulationId(simulation.getId())
+        );
+        Position currentPosition = positionRepository
+                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElse(null);
+        currentPosition = processOrdersAndLiquidation(simulation, candles, pendingOrders, currentPosition);
         LocalDateTime nextCurrentTime = calculateCandleAvailableTime(candles.get(candles.size() - 1));
         simulation.changeCurrentTime(nextCurrentTime);
         log.info(
@@ -213,7 +219,7 @@ public class SimulationService {
 
         return SimulationAdvanceResponse.of(
                 getAdvancedChartCandles(simulation, previousCurrentTime, nextCurrentTime, candles),
-                toTradingResponse(userId, simulation)
+                toTradingResponse(userId, simulation, currentPosition)
         );
     }
 
@@ -357,31 +363,42 @@ public class SimulationService {
         }
     }
 
-    private void processOrdersAndLiquidation(Simulation simulation, List<Candle> candles) {
+    private Position processOrdersAndLiquidation(
+            Simulation simulation,
+            List<Candle> candles,
+            List<Order> pendingOrders,
+            Position currentPosition
+    ) {
         for (Candle candle : candles) {
             LocalDateTime availableTime = calculateCandleAvailableTime(candle);
-            orderService.executePendingLimitOrders(simulation, candle, availableTime);
-            processLiquidation(simulation, candle, availableTime);
+            currentPosition = orderService.executePendingLimitOrders(
+                    simulation,
+                    pendingOrders,
+                    currentPosition,
+                    candle,
+                    availableTime
+            );
+            currentPosition = processLiquidation(currentPosition, candle, availableTime);
         }
+        return currentPosition;
     }
 
-    private void processLiquidation(Simulation simulation, Candle candle, LocalDateTime liquidatedAt) {
-        Position position = positionRepository
-                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
-                .orElse(null);
+    private Position processLiquidation(Position position, Candle candle, LocalDateTime liquidatedAt) {
         if (position == null) {
-            return;
+            return null;
         }
 
         if (position.shouldLiquidate(candle)) {
             position.liquidate(liquidatedAt);
             log.info(
                     "Position liquidated",
-                    kv("simulation_id", simulation.getId()),
+                    kv("simulation_id", position.getSimulation().getId()),
                     kv("position_id", position.getId()),
                     kv("liquidated_at", liquidatedAt)
             );
+            return null;
         }
+        return position;
     }
 
     private SimulationCandlesResponse getVisibleChartCandles(Simulation simulation) {
@@ -460,12 +477,22 @@ public class SimulationService {
     }
 
     private SimulationTradingResponse toTradingResponse(Long userId, Simulation simulation) {
+        Position currentPosition = positionRepository
+                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
+                .orElse(null);
+        return toTradingResponse(userId, simulation, currentPosition);
+    }
+
+    private SimulationTradingResponse toTradingResponse(
+            Long userId,
+            Simulation simulation,
+            Position currentPosition
+    ) {
         Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(AccountNotFoundException::new);
-        SimulationTradingPositionResponse position = positionRepository
-                .findBySimulationIdAndStatus(simulation.getId(), PositionStatus.OPEN)
-                .map(openPosition -> toTradingPositionResponse(simulation, openPosition))
-                .orElse(null);
+        SimulationTradingPositionResponse position = currentPosition == null
+                ? null
+                : toTradingPositionResponse(simulation, currentPosition);
         List<Order> orders = orderRepository.findRecentOrdersBySimulationId(
                 simulation.getId(),
                 PageRequest.of(0, RECENT_ORDER_LIMIT)
