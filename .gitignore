@@ -270,3 +270,7 @@ front/.agents/reports/*
 
 # Local market data
 /data/
+
+# Production deployment runtime files
+back/.env.runtime
+back/.env.production
