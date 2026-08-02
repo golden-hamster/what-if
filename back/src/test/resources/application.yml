@@ -27,5 +27,5 @@ openai:
   read-timeout: 1s
 
 outbox:
-  scheduler-enabled: false
+  worker-enabled: false
   retry-delay: 0s
