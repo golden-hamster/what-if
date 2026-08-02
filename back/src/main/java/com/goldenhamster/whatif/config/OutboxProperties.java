@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "outbox")
 public record OutboxProperties(
-        Integer batchSize,
         Integer workerConcurrency,
+        Duration pollingDelay,
         Integer maxRetryCount,
         Duration retryDelay,
         Duration processingTimeout,
@@ -14,11 +14,11 @@ public record OutboxProperties(
 ) {
 
     public OutboxProperties {
-        if (batchSize == null || batchSize < 1) {
-            batchSize = 10;
-        }
         if (workerConcurrency == null || workerConcurrency < 1) {
             workerConcurrency = 3;
+        }
+        if (pollingDelay == null || pollingDelay.isNegative() || pollingDelay.isZero()) {
+            pollingDelay = Duration.ofSeconds(5);
         }
         if (maxRetryCount == null || maxRetryCount < 1) {
             maxRetryCount = 3;

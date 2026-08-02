@@ -12,11 +12,9 @@ import com.goldenhamster.whatif.entity.OutboxEventStatus;
 import com.goldenhamster.whatif.entity.OutboxEventType;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,26 +50,16 @@ public class OutboxEventService {
     }
 
     @Transactional
-    public List<OutboxEventJob> claimProcessableEvents(int requestedCount) {
-        int claimCount = Math.min(requestedCount, outboxProperties.batchSize());
-        if (claimCount < 1) {
-            return List.of();
-        }
-
+    public Optional<OutboxEventJob> claimOneProcessableEvent() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime processableNow = now.plusNanos(999_999);
         LocalDateTime processingTimeoutThreshold = now.minus(outboxProperties.processingTimeout());
-        List<OutboxEvent> events = outboxEventRepository.findProcessableEvents(
-                OutboxEventStatus.PENDING,
-                OutboxEventStatus.PROCESSING,
+        return outboxEventRepository.findOneProcessableEvent(
+                OutboxEventStatus.PENDING.name(),
+                OutboxEventStatus.PROCESSING.name(),
                 processableNow,
-                processingTimeoutThreshold,
-                PageRequest.of(0, claimCount)
-        );
-
-        return events.stream()
-                .map(event -> claim(event, now))
-                .toList();
+                processingTimeoutThreshold
+        ).map(event -> claim(event, now));
     }
 
     @Transactional
@@ -160,31 +148,6 @@ public class OutboxEventService {
                 kv("next_retry_at", nextRetryAt)
         );
         return OutboxFailureTransition.RETRY_SCHEDULED;
-    }
-
-    @Transactional
-    public boolean postpone(Long outboxEventId, long fencingToken, String failureReason) {
-        LocalDateTime nextRetryAt = LocalDateTime.now().plus(outboxProperties.retryDelay());
-        int updatedRowCount = outboxEventRepository.postponeIfOwned(
-                outboxEventId,
-                fencingToken,
-                OutboxEventStatus.PROCESSING,
-                OutboxEventStatus.PENDING,
-                normalizeFailureReason(failureReason),
-                nextRetryAt
-        );
-        if (updatedRowCount == 0) {
-            logStaleTransition(outboxEventId, fencingToken, "POSTPONE");
-            return false;
-        }
-        log.info(
-                "Outbox event postponed",
-                kv("event", "outbox_event_postponed"),
-                kv("outbox_event_id", outboxEventId),
-                kv("fencing_token", fencingToken),
-                kv("next_retry_at", nextRetryAt)
-        );
-        return true;
     }
 
     private OutboxEventJob claim(OutboxEvent outboxEvent, LocalDateTime now) {
