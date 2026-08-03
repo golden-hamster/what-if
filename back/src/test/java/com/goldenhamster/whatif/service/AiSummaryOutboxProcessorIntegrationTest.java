@@ -30,6 +30,7 @@ import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -460,7 +461,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
         saveStats(simulation);
         AiSummary pendingSummary = aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
         outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
-        OutboxEventJob job = outboxEventService.claimOneProcessableEvent().orElseThrow();
+        OutboxEventJob job = claimOneProcessableEvent();
 
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             finalizationService.complete(
@@ -490,13 +491,13 @@ class AiSummaryOutboxProcessorIntegrationTest {
         aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "현재 worker가 확정한 실패"));
         outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
 
-        OutboxEventJob staleJob = outboxEventService.claimOneProcessableEvent().orElseThrow();
+        OutboxEventJob staleJob = claimOneProcessableEvent();
         jdbcTemplate.update(
                 "UPDATE outbox_events SET processing_started_at = ? WHERE id = ?",
                 LocalDateTime.now().minusMinutes(10),
                 staleJob.eventId()
         );
-        OutboxEventJob currentJob = outboxEventService.claimOneProcessableEvent().orElseThrow();
+        OutboxEventJob currentJob = claimOneProcessableEvent();
 
         AiSummaryGenerationPreparation preparation = aiSummaryStateService.prepareGeneration(
                 staleJob.eventId(),
@@ -567,6 +568,22 @@ class AiSummaryOutboxProcessorIntegrationTest {
                 return;
             }
         }
+    }
+
+    private OutboxEventJob claimOneProcessableEvent() {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            Optional<OutboxEventJob> job = outboxEventService.claimOneProcessableEvent();
+            if (job.isPresent()) {
+                return job.get();
+            }
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        throw new IllegalStateException("처리 가능한 Outbox event를 찾지 못했습니다.");
     }
 
     private void awaitLatch(CountDownLatch latch) {

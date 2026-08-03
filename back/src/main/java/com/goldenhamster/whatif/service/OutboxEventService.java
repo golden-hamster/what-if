@@ -37,7 +37,7 @@ public class OutboxEventService {
                 AGGREGATE_TYPE_SIMULATION,
                 simulationId,
                 writePayload(AiSummaryRequestedPayload.of(userId, simulationId)),
-                LocalDateTime.now().minusSeconds(1)
+                LocalDateTime.now()
         ));
         log.info(
                 "Outbox event created",

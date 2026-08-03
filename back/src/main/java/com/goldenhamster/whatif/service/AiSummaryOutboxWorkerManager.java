@@ -4,8 +4,6 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 
 import com.goldenhamster.whatif.config.AsyncConfig;
 import com.goldenhamster.whatif.config.OutboxProperties;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -26,7 +24,6 @@ public class AiSummaryOutboxWorkerManager implements SmartLifecycle {
     private final OutboxProperties properties;
     private final AtomicBoolean running = new AtomicBoolean();
     private final Object pollingMonitor = new Object();
-    private volatile CountDownLatch stoppedWorkers = new CountDownLatch(0);
 
     public AiSummaryOutboxWorkerManager(
             AiSummaryOutboxProcessor processor,
@@ -39,13 +36,12 @@ public class AiSummaryOutboxWorkerManager implements SmartLifecycle {
     }
 
     @Override
-    public synchronized void start() {
+    public void start() {
         if (!running.compareAndSet(false, true)) {
             return;
         }
 
         int workerCount = properties.workerConcurrency();
-        stoppedWorkers = new CountDownLatch(workerCount);
         for (int workerId = 1; workerId <= workerCount; workerId++) {
             int id = workerId;
             taskExecutor.execute(() -> runWorker(id));
@@ -71,7 +67,6 @@ public class AiSummaryOutboxWorkerManager implements SmartLifecycle {
                 }
             }
         } finally {
-            stoppedWorkers.countDown();
             log.info("Outbox worker stopped", kv("event", "outbox_worker_stopped"), kv("worker_id", workerId));
         }
     }
@@ -90,19 +85,12 @@ public class AiSummaryOutboxWorkerManager implements SmartLifecycle {
     }
 
     @Override
-    public synchronized void stop() {
+    public void stop() {
         if (!running.compareAndSet(true, false)) {
             return;
         }
         synchronized (pollingMonitor) {
             pollingMonitor.notifyAll();
-        }
-        try {
-            if (!stoppedWorkers.await(properties.workerShutdownTimeout().toMillis(), TimeUnit.MILLISECONDS)) {
-                log.warn("Outbox workers did not stop within timeout", kv("event", "outbox_workers_stop_timeout"));
-            }
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
         }
     }
 

@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -79,6 +80,29 @@ class AiSummaryOutboxWorkerManagerTest {
 
         assertThat(retried.await(2, TimeUnit.SECONDS)).isTrue();
         verify(processor, atLeast(2)).processNextEvent();
+    }
+
+    @Test
+    void stop은_worker_종료를_직접_기다리지_않고_executor에_위임한다() throws Exception {
+        CountDownLatch processingStarted = new CountDownLatch(1);
+        CountDownLatch releaseProcessing = new CountDownLatch(1);
+        AiSummaryOutboxProcessor processor = mock(AiSummaryOutboxProcessor.class);
+        when(processor.processNextEvent()).thenAnswer(invocation -> {
+            processingStarted.countDown();
+            releaseProcessing.await(2, TimeUnit.SECONDS);
+            return true;
+        });
+        OutboxProperties properties = properties(1, Duration.ofSeconds(1));
+        executor = initializedExecutor(properties);
+        manager = new AiSummaryOutboxWorkerManager(processor, executor, properties);
+        manager.start();
+        assertThat(processingStarted.await(2, TimeUnit.SECONDS)).isTrue();
+
+        try {
+            assertTimeout(Duration.ofMillis(200), () -> manager.stop());
+        } finally {
+            releaseProcessing.countDown();
+        }
     }
 
     private ThreadPoolTaskExecutor initializedExecutor(OutboxProperties properties) {
