@@ -32,16 +32,28 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Query(value = """
             select *
               from outbox_events
-             where (status = :pendingStatus and next_retry_at <= :now)
-                or (status = :processingStatus and processing_started_at <= :processingTimeoutThreshold)
-             order by created_at asc, id asc
+             where status = :pendingStatus
+               and next_retry_at <= :now
+             order by next_retry_at asc, id asc
              limit 1
              for update skip locked
             """, nativeQuery = true)
-    Optional<OutboxEvent> findOneProcessableEvent(
+    Optional<OutboxEvent> findOnePendingEvent(
             @Param("pendingStatus") String pendingStatus,
+            @Param("now") LocalDateTime now
+    );
+
+    @Query(value = """
+            select *
+              from outbox_events
+             where status = :processingStatus
+               and processing_started_at <= :processingTimeoutThreshold
+             order by processing_started_at asc, id asc
+             limit 1
+             for update skip locked
+            """, nativeQuery = true)
+    Optional<OutboxEvent> findOneStaleProcessingEvent(
             @Param("processingStatus") String processingStatus,
-            @Param("now") LocalDateTime now,
             @Param("processingTimeoutThreshold") LocalDateTime processingTimeoutThreshold
     );
 

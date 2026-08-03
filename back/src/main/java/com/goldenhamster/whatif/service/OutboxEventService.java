@@ -52,14 +52,18 @@ public class OutboxEventService {
     @Transactional
     public Optional<OutboxEventJob> claimOneProcessableEvent() {
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime processableNow = now.plusNanos(999_999);
         LocalDateTime processingTimeoutThreshold = now.minus(outboxProperties.processingTimeout());
-        return outboxEventRepository.findOneProcessableEvent(
-                OutboxEventStatus.PENDING.name(),
+        Optional<OutboxEvent> event = outboxEventRepository.findOneStaleProcessingEvent(
                 OutboxEventStatus.PROCESSING.name(),
-                processableNow,
                 processingTimeoutThreshold
-        ).map(event -> claim(event, now));
+        );
+        if (event.isEmpty()) {
+            event = outboxEventRepository.findOnePendingEvent(
+                    OutboxEventStatus.PENDING.name(),
+                    now
+            );
+        }
+        return event.map(processableEvent -> claim(processableEvent, now));
     }
 
     @Transactional

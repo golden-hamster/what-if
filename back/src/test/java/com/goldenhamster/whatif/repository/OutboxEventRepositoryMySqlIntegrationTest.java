@@ -74,11 +74,9 @@ class OutboxEventRepositoryMySqlIntegrationTest {
 
     private OutboxEvent findOneProcessableEvent() {
         LocalDateTime now = LocalDateTime.now();
-        return repository.findOneProcessableEvent(
+        return repository.findOnePendingEvent(
                 OutboxEventStatus.PENDING.name(),
-                OutboxEventStatus.PROCESSING.name(),
-                now,
-                now.minusMinutes(5)
+                now
         ).orElseThrow();
     }
 
