@@ -3,10 +3,8 @@ package com.goldenhamster.whatif.config;
 import java.util.concurrent.ThreadPoolExecutor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-@EnableAsync
 @Configuration
 public class AsyncConfig {
 
@@ -20,6 +18,7 @@ public class AsyncConfig {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(workerConcurrency);
         executor.setMaxPoolSize(workerConcurrency);
+        // 이 큐에는 Outbox event가 아니라 애플리케이션 시작 시 생성하는 고정 Worker task만 들어갑니다.
         executor.setQueueCapacity(workerConcurrency);
         executor.setThreadNamePrefix(AI_SUMMARY_THREAD_NAME_PREFIX);
         executor.setPrestartAllCoreThreads(true);
