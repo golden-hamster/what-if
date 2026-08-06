@@ -28,6 +28,7 @@ import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -109,6 +110,9 @@ class AiReportOutboxProcessorIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -625,8 +629,24 @@ class AiReportOutboxProcessorIntegrationTest {
     }
 
     private void awaitWorkerIdle() throws InterruptedException {
-        awaitCondition(() -> taskExecutor.getActiveCount() == 0
-                && taskExecutor.getThreadPoolExecutor().getQueue().isEmpty());
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        long idleSince = 0L;
+        while (System.nanoTime() < deadline) {
+            boolean idle = taskExecutor.getActiveCount() == 0
+                    && taskExecutor.getThreadPoolExecutor().getQueue().isEmpty();
+            if (idle) {
+                if (idleSince == 0L) {
+                    idleSince = System.nanoTime();
+                } else if (System.nanoTime() - idleSince >= Duration.ofMillis(100).toNanos()) {
+                    return;
+                }
+            } else {
+                idleSince = 0L;
+            }
+            Thread.sleep(10L);
+        }
+        assertThat(taskExecutor.getActiveCount()).isZero();
+        assertThat(taskExecutor.getThreadPoolExecutor().getQueue()).isEmpty();
     }
 
     private void awaitCondition(BooleanSupplier condition) throws InterruptedException {
@@ -705,6 +725,7 @@ class AiReportOutboxProcessorIntegrationTest {
         jdbcTemplate.execute("TRUNCATE TABLE assets");
         jdbcTemplate.execute("TRUNCATE TABLE users");
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY TRUE");
+        entityManager.clear();
     }
 
     @TestConfiguration
