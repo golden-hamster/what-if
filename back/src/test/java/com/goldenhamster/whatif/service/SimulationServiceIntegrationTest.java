@@ -19,6 +19,7 @@ import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Order;
 import com.goldenhamster.whatif.entity.OrderStatus;
 import com.goldenhamster.whatif.entity.Position;
+import com.goldenhamster.whatif.entity.PositionExecutionAction;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
@@ -37,6 +38,7 @@ import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
+import com.goldenhamster.whatif.repository.PositionExecutionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -82,6 +84,9 @@ class SimulationServiceIntegrationTest {
 
     @Autowired
     private PositionRepository positionRepository;
+
+    @Autowired
+    private PositionExecutionRepository positionExecutionRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -900,6 +905,12 @@ class SimulationServiceIntegrationTest {
         assertThat(response.trading().position().side()).isEqualTo(PositionSide.LONG);
         assertThat(response.trading().orders().get(0).limitPrice()).isEqualByComparingTo("95.00000000");
         assertThat(response.trading().orders().get(0).status()).isEqualTo(OrderStatus.EXECUTED);
+        assertThat(positionExecutionRepository.findAllByPositionIds(List.of(position.getId())))
+                .singleElement()
+                .satisfies(execution -> {
+                    assertThat(execution.getOrder().getId()).isEqualTo(orderId);
+                    assertThat(execution.getAction()).isEqualTo(PositionExecutionAction.OPEN);
+                });
     }
 
     @Test

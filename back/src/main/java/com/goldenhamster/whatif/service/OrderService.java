@@ -12,6 +12,8 @@ import com.goldenhamster.whatif.entity.Order;
 import com.goldenhamster.whatif.entity.OrderSide;
 import com.goldenhamster.whatif.entity.Position;
 import com.goldenhamster.whatif.entity.PositionCloseResult;
+import com.goldenhamster.whatif.entity.PositionExecution;
+import com.goldenhamster.whatif.entity.PositionExecutionAction;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
@@ -30,6 +32,7 @@ import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException
 import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
+import com.goldenhamster.whatif.repository.PositionExecutionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -58,6 +61,7 @@ public class OrderService {
     private final AccountRepository accountRepository;
     private final OrderRepository orderRepository;
     private final PositionRepository positionRepository;
+    private final PositionExecutionRepository positionExecutionRepository;
     private final CandleQueryService candleQueryService;
 
     @Transactional
@@ -275,6 +279,14 @@ public class OrderService {
                 executedPrice,
                 simulation.getCurrentTime()
         );
+        savePositionExecution(
+                position,
+                order,
+                PositionExecutionAction.CLOSE,
+                closeResult.closedQuantity(),
+                closeResult.closedMargin(),
+                closeResult.realizedPnl()
+        );
         depositAvailableBalance(userId, closeResult.closedMargin().add(closeResult.realizedPnl()));
         log.info(
                 "Position closed",
@@ -351,6 +363,14 @@ public class OrderService {
                 order.getMargin(),
                 order.getExecutedAt()
         ));
+        savePositionExecution(
+                position,
+                order,
+                PositionExecutionAction.OPEN,
+                order.getQuantity(),
+                order.getMargin(),
+                null
+        );
         log.info(
                 "Position opened",
                 kv("user_id", user.getId()),
@@ -385,6 +405,14 @@ public class OrderService {
             withdrawAvailableBalance(simulation.getUser().getId(), order.getMargin());
         }
         position.increase(order.getQuantity(), order.getExecutedPrice(), order.getLeverage(), order.getMargin());
+        savePositionExecution(
+                position,
+                order,
+                PositionExecutionAction.ADD,
+                order.getQuantity(),
+                order.getMargin(),
+                null
+        );
         log.info(
                 "Position increased",
                 kv("user_id", simulation.getUser().getId()),
@@ -409,6 +437,16 @@ public class OrderService {
                 order.getQuantity(),
                 order.getExecutedPrice(),
                 order.getExecutedAt()
+        );
+        savePositionExecution(
+                position,
+                order,
+                closeResult.fullyClosed()
+                        ? PositionExecutionAction.CLOSE
+                        : PositionExecutionAction.REDUCE,
+                closeResult.closedQuantity(),
+                closeResult.closedMargin(),
+                closeResult.realizedPnl()
         );
         depositAvailableBalance(user.getId(), closeResult.closedMargin().add(closeResult.realizedPnl()));
 
@@ -447,6 +485,14 @@ public class OrderService {
                 remainingMargin,
                 order.getExecutedAt()
         ));
+        savePositionExecution(
+                reversedPosition,
+                order,
+                PositionExecutionAction.OPEN,
+                remainingQuantity,
+                remainingMargin,
+                null
+        );
         log.info(
                 "Position reversed",
                 kv("user_id", user.getId()),
@@ -460,6 +506,24 @@ public class OrderService {
                 reversedPosition,
                 MarketOrderResponse.of(order, reversedPosition, closeResult)
         );
+    }
+
+    private void savePositionExecution(
+            Position position,
+            Order order,
+            PositionExecutionAction action,
+            BigDecimal quantity,
+            BigDecimal margin,
+            BigDecimal realizedPnl
+    ) {
+        positionExecutionRepository.save(PositionExecution.create(
+                position,
+                order,
+                action,
+                quantity,
+                margin,
+                realizedPnl
+        ));
     }
 
     private record OrderExecutionResult(

@@ -15,6 +15,8 @@ import com.goldenhamster.whatif.entity.OrderSide;
 import com.goldenhamster.whatif.entity.OrderStatus;
 import com.goldenhamster.whatif.entity.OrderType;
 import com.goldenhamster.whatif.entity.Position;
+import com.goldenhamster.whatif.entity.PositionExecution;
+import com.goldenhamster.whatif.entity.PositionExecutionAction;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
 import com.goldenhamster.whatif.entity.Simulation;
@@ -29,11 +31,13 @@ import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
+import com.goldenhamster.whatif.repository.PositionExecutionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
@@ -69,6 +73,9 @@ class OrderServiceIntegrationTest {
 
     @Autowired
     private PositionRepository positionRepository;
+
+    @Autowired
+    private PositionExecutionRepository positionExecutionRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -111,6 +118,15 @@ class OrderServiceIntegrationTest {
         assertThat(position.getOpenedAt()).isEqualTo(simulationTime);
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99000.00000000");
         assertThat(account.getLockedBalance()).isEqualByComparingTo("0.00000000");
+        assertThat(findPositionExecutions(position.getId()))
+                .singleElement()
+                .satisfies(execution -> {
+                    assertThat(execution.getOrder().getId()).isEqualTo(order.getId());
+                    assertThat(execution.getAction()).isEqualTo(PositionExecutionAction.OPEN);
+                    assertThat(execution.getQuantity()).isEqualByComparingTo("100.00000000");
+                    assertThat(execution.getMargin()).isEqualByComparingTo("1000.00000000");
+                    assertThat(execution.getRealizedPnl()).isNull();
+                });
     }
 
     @Test
@@ -172,6 +188,9 @@ class OrderServiceIntegrationTest {
         assertThat(position.getMargin()).isEqualByComparingTo("2000.00000000");
         assertThat(position.getLiquidationPrice()).isEqualByComparingTo("120.00000000");
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("98000.00000000");
+        assertThat(findPositionExecutions(position.getId()))
+                .extracting(PositionExecution::getAction)
+                .containsExactly(PositionExecutionAction.OPEN, PositionExecutionAction.ADD);
     }
 
     @Test
@@ -235,6 +254,11 @@ class OrderServiceIntegrationTest {
         assertThat(position.getMargin()).isEqualByComparingTo("545.45454550");
         assertThat(position.getLiquidationPrice()).isEqualByComparingTo("90.00000000");
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99909.09090900");
+        assertThat(findPositionExecutions(position.getId()))
+                .extracting(PositionExecution::getAction)
+                .containsExactly(PositionExecutionAction.OPEN, PositionExecutionAction.REDUCE);
+        assertThat(findPositionExecutions(position.getId()).get(1).getRealizedPnl())
+                .isEqualByComparingTo("454.54545450");
     }
 
     @Test
@@ -298,6 +322,9 @@ class OrderServiceIntegrationTest {
         assertThat(position.getExitPrice()).isEqualByComparingTo("110.00000000");
         assertThat(position.getClosedAt()).isEqualTo(secondCandleOpenTime.plusMinutes(1));
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("101000.00000000");
+        assertThat(findPositionExecutions(position.getId()))
+                .extracting(PositionExecution::getAction)
+                .containsExactly(PositionExecutionAction.OPEN, PositionExecutionAction.CLOSE);
     }
 
     @Test
@@ -359,6 +386,23 @@ class OrderServiceIntegrationTest {
         assertThat(response.remainingMargin()).isEqualByComparingTo("500.00000000");
         assertThat(openedShort.getLiquidationPrice()).isEqualByComparingTo("110.00000000");
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("99500.00000000");
+        List<PositionExecution> reversalExecutions = positionExecutionRepository.findAllByPositionIds(
+                        List.of(closedLong.getId(), openedShort.getId())
+                ).stream()
+                .filter(execution -> execution.getOrder().getId().equals(response.orderId()))
+                .toList();
+        assertThat(reversalExecutions).hasSize(2);
+        assertThat(reversalExecutions)
+                .anySatisfy(execution -> {
+                    assertThat(execution.getPosition().getId()).isEqualTo(closedLong.getId());
+                    assertThat(execution.getAction()).isEqualTo(PositionExecutionAction.CLOSE);
+                    assertThat(execution.getQuantity()).isEqualByComparingTo("100.00000000");
+                })
+                .anySatisfy(execution -> {
+                    assertThat(execution.getPosition().getId()).isEqualTo(openedShort.getId());
+                    assertThat(execution.getAction()).isEqualTo(PositionExecutionAction.OPEN);
+                    assertThat(execution.getQuantity()).isEqualByComparingTo("50.00000000");
+                });
     }
 
     @Test
@@ -677,5 +721,9 @@ class OrderServiceIntegrationTest {
 
     private BigDecimal price(String value) {
         return new BigDecimal(value);
+    }
+
+    private List<PositionExecution> findPositionExecutions(Long positionId) {
+        return positionExecutionRepository.findAllByPositionIds(List.of(positionId));
     }
 }
