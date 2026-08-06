@@ -183,12 +183,24 @@ export interface SimulationListResponse {
 }
 
 export interface AiSummaryResponse {
+  citations?: AiSummaryCitationResponse[]
   completedAt: string | null
   createdAt: string
   failureReason: string | null
   simulationId: number
   status: AiSummaryStatus
   summary: string | null
+}
+
+export interface AiSummaryCitationResponse {
+  documentType: string | null
+  fileId: string
+  filename: string | null
+  language: string | null
+  publishedAt: string | null
+  publisher: string | null
+  sourceUrl: string | null
+  title: string | null
 }
 
 export const activeSimulationQueryKey = ['simulation', 'me', 'active'] as const

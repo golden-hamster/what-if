@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.Simulation;
@@ -13,6 +14,7 @@ import com.goldenhamster.whatif.repository.AiSummaryRepository;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -51,8 +53,36 @@ public class AiSummaryStateService {
 
     @Transactional
     public AiSummaryResponse completeGeneration(Long aiSummaryId, String summary, LocalDateTime completedAt) {
+        return completeGeneration(aiSummaryId, AiReportResult.withoutCitations(summary), completedAt);
+    }
+
+    @Transactional
+    public AiSummaryResponse completeGeneration(
+            Long aiSummaryId,
+            AiReportResult result,
+            LocalDateTime completedAt
+    ) {
         AiSummary aiSummary = getAiSummary(aiSummaryId);
-        aiSummary.complete(summary, completedAt);
+        aiSummary.complete(result.summary(), completedAt);
+        aiSummary.clearCitations();
+        result.citations().stream()
+                .filter(citation -> citation.fileId() != null && !citation.fileId().isBlank())
+                .forEach(citation -> aiSummary.addCitation(
+                        citation.fileId(),
+                        citation.filename(),
+                        citation.title(),
+                        citation.publisher(),
+                        citation.sourceUrl(),
+                        citation.documentType(),
+                        citation.publishedAtEpoch() == null
+                                ? null
+                                : LocalDateTime.ofEpochSecond(
+                                        citation.publishedAtEpoch(),
+                                        0,
+                                        ZoneOffset.UTC
+                                ),
+                        citation.language()
+                ));
         return AiSummaryResponse.from(aiSummary);
     }
 

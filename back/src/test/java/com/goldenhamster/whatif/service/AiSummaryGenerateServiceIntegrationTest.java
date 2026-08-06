@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.goldenhamster.whatif.client.AiReportClient;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportCitation;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
 import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.AiSummaryStatus;
@@ -26,6 +28,7 @@ import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -87,6 +90,39 @@ class AiSummaryGenerateServiceIntegrationTest {
         assertThat(saved.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
         assertThat(saved.getSummary()).isEqualTo("AI 리포트 생성 완료");
         assertThat(fakeAiReportClient.callCount).isEqualTo(1);
+    }
+
+    @Test
+    void OpenAI가_인용한_출처를_summary와_함께_저장한다() {
+        User user = saveUser();
+        Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
+        Simulation simulation = saveClosedSimulation(user, asset);
+        saveStats(simulation);
+        fakeAiReportClient.nextSummary = "출처가 있는 리포트";
+        fakeAiReportClient.nextCitations = List.of(new AiReportCitation(
+                "file_event",
+                "2021-01-01-event.md",
+                "테스트 이벤트",
+                "신뢰할 수 있는 발행처",
+                "https://example.com/event",
+                "event",
+                1609459200L,
+                "ko"
+        ));
+
+        AiSummaryResponse response = generateSummary(user.getId(), simulation.getId());
+
+        AiSummary saved = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        assertThat(response.citations()).singleElement().satisfies(citation -> {
+            assertThat(citation.fileId()).isEqualTo("file_event");
+            assertThat(citation.title()).isEqualTo("테스트 이벤트");
+            assertThat(citation.publishedAt()).isEqualTo(LocalDateTime.of(2021, 1, 1, 0, 0));
+        });
+        assertThat(saved.getCitations()).singleElement().satisfies(citation -> {
+            assertThat(citation.getFileId()).isEqualTo("file_event");
+            assertThat(citation.getSourceUrl()).isEqualTo("https://example.com/event");
+            assertThat(citation.getDocumentType()).isEqualTo("event");
+        });
     }
 
     @Test
@@ -311,20 +347,22 @@ class AiSummaryGenerateServiceIntegrationTest {
     static class FakeAiReportClient implements AiReportClient {
 
         private String nextSummary = "AI 리포트";
+        private List<AiReportCitation> nextCitations = List.of();
         private AiReportClientException exception;
         private int callCount;
 
         @Override
-        public String generate(AiReportPrompt prompt) {
+        public AiReportResult generate(AiReportPrompt prompt) {
             callCount++;
             if (exception != null) {
                 throw exception;
             }
-            return nextSummary;
+            return new AiReportResult(nextSummary, nextCitations);
         }
 
         private void reset() {
             nextSummary = "AI 리포트";
+            nextCitations = List.of();
             exception = null;
             callCount = 0;
         }

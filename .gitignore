@@ -270,3 +270,6 @@ front/.agents/reports/*
 
 # Local market data
 /data/
+
+# Local RAG knowledge base
+/rag/

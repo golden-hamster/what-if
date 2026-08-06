@@ -1,6 +1,7 @@
 package com.goldenhamster.whatif.service;
 
 import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,13 +21,28 @@ public class AiSummaryOutboxFinalizationService {
             Long aiSummaryId,
             String summary
     ) {
+        return complete(
+                outboxEventId,
+                fencingToken,
+                aiSummaryId,
+                AiReportResult.withoutCitations(summary)
+        );
+    }
+
+    @Transactional
+    public AiSummaryGenerationResult complete(
+            Long outboxEventId,
+            long fencingToken,
+            Long aiSummaryId,
+            AiReportResult result
+    ) {
         if (!outboxEventService.complete(outboxEventId, fencingToken)) {
             return AiSummaryGenerationResult.discarded();
         }
 
         AiSummaryResponse response = aiSummaryStateService.completeGeneration(
                 aiSummaryId,
-                summary,
+                result,
                 LocalDateTime.now()
         );
         return AiSummaryGenerationResult.applied(response);

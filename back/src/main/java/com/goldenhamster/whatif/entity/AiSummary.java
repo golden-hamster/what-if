@@ -1,5 +1,6 @@
 package com.goldenhamster.whatif.entity;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -9,9 +10,12 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -42,6 +46,9 @@ public class AiSummary extends BaseEntity {
     private String failureReason;
 
     private LocalDateTime completedAt;
+
+    @OneToMany(mappedBy = "aiSummary", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<AiSummaryCitation> citations = new ArrayList<>();
 
     private AiSummary(
             Simulation simulation,
@@ -94,11 +101,39 @@ public class AiSummary extends BaseEntity {
         this.completedAt = Objects.requireNonNull(completedAt);
     }
 
+    public void clearCitations() {
+        citations.clear();
+    }
+
+    public void addCitation(
+            String fileId,
+            String filename,
+            String title,
+            String publisher,
+            String sourceUrl,
+            String documentType,
+            LocalDateTime publishedAt,
+            String language
+    ) {
+        citations.add(AiSummaryCitation.create(
+                this,
+                Objects.requireNonNull(fileId),
+                filename,
+                title,
+                publisher,
+                sourceUrl,
+                documentType,
+                publishedAt,
+                language
+        ));
+    }
+
     public void fail(String failureReason) {
         this.status = AiSummaryStatus.FAILED;
         this.summary = null;
         this.failureReason = Objects.requireNonNull(failureReason);
         this.completedAt = null;
+        citations.clear();
     }
 
     public void startGeneration() {
@@ -106,6 +141,7 @@ public class AiSummary extends BaseEntity {
         this.summary = null;
         this.failureReason = null;
         this.completedAt = null;
+        citations.clear();
     }
 
     public boolean isPending() {
@@ -115,4 +151,5 @@ public class AiSummary extends BaseEntity {
     public boolean isCompleted() {
         return status == AiSummaryStatus.COMPLETED;
     }
+
 }

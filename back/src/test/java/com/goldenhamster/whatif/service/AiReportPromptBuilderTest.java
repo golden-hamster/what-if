@@ -151,9 +151,26 @@ class AiReportPromptBuilderTest {
                         "손익에 영향을 준 거래가 없으면 그 사실만 한 항목으로 쓴다.",
                         "Markdown 제목 기호, 표, 굵은 글씨, 코드 블록, 링크 문법을 사용하지 않는다."
                 );
+        assertThat(prompt.instructions())
+                .contains(
+                        "검색 자료는 평가와 권장 고려사항의 근거를 보충할 뿐이며",
+                        "검색 결과만으로 사용자의 거래 전략·의도·심리 또는 차트 패턴을 판정하지 않는다.",
+                        "역사 이벤트는 시뮬레이션 기간에 공개된 검색 결과만 사용하고",
+                        "관련 근거가 없으면 검색 사실을 꾸며내지 않고",
+                        "본문의 첫 줄은 반드시 \"핵심 요약\"이어야 한다.",
+                        "검색 수행 여부, 검색 도구, 문서 제목, 파일명, 출처 ID, URL이나 링크를 본문에 언급하지 않는다.",
+                        "고정 임계값·비율·횟수나 X%·n봉 같은 자리표시자를 새로 만들지 않는다.",
+                        "tradeNumber 순서상 인접한 손실 거래에만 \"연속 손실\"이라고 표현한다.",
+                        "순손익에 대한 기여율을 계좌 자산에 대한 손실 비율처럼 표현하지 않는다."
+                );
         assertThat(prompt.input())
                 .contains("해당 position.openedAt 전에 완전히 종료된 캔들이다.")
                 .contains("보유 중이나 종료 후의 시장 흐름으로 해석하지 않는다.");
+        assertThat(prompt.retrievalContext().assetSymbol()).isEqualTo("BTC");
+        assertThat(prompt.retrievalContext().startTime())
+                .isEqualTo(LocalDateTime.parse("2023-12-22T05:34:00"));
+        assertThat(prompt.retrievalContext().endTime())
+                .isEqualTo(LocalDateTime.parse("2023-12-23T17:51:00"));
     }
 
     @Test
