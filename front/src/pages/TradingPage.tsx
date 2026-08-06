@@ -16,11 +16,13 @@ import {
 } from '../shared/api/orderApi'
 import {
   activeSimulationQueryKey,
+  aiReportQueryKey,
   advanceSimulation,
   finishSimulation,
   getSimulationCandles,
   getSimulationTrading,
   getSimulation,
+  getAiReport,
   getSimulationHistoryCandlesByTimeframes,
   simulationCandlesQueryKey,
   simulationDetailQueryKey,
@@ -30,6 +32,7 @@ import {
 } from '../shared/api/simulationApi'
 import type {
   SimulationAdvanceCount,
+  AiTradeEvaluationResponse,
   SimulationAdvanceResponse,
   SimulationCandlePageResponse,
   SimulationCandleResponse,
@@ -44,7 +47,7 @@ import type {
   SimulationTradingResponse,
 } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
-import { AiSummaryPanel } from '../shared/components/AiSummaryPanel'
+import { AiReportPanel } from '../shared/components/AiReportPanel'
 import { UserMenu } from '../shared/components/UserMenu'
 
 const defaultTimeframe = '1m'
@@ -56,6 +59,8 @@ const marginSliderMin = 0
 const minimumMarginSliderMax = 1
 const emptyTradingOrders: SimulationTradingOrderResponse[] = []
 const emptyPositionHistory: SimulationPositionHistoryResponse[] = []
+const emptyTradeEvaluations: AiTradeEvaluationResponse[] = []
+const aiReportRefetchIntervalMs = 3000
 const TradingChart = lazy(() =>
   import('./TradingChart').then((module) => ({ default: module.TradingChart })),
 )
@@ -247,6 +252,26 @@ export function TradingPage() {
     },
   })
 
+  const shouldLoadAiReport =
+    routeSimulationId !== null &&
+    (isHistorySimulation || finishMutation.data?.status === 'CLOSED')
+  const aiReportQuery = useQuery({
+    enabled: shouldLoadAiReport,
+    queryFn: () => getAiReport(getRequiredSimulationId(routeSimulationId)),
+    queryKey:
+      routeSimulationId === null
+        ? ['simulation', 'invalid-ai-report']
+        : aiReportQueryKey(routeSimulationId),
+    refetchInterval: (query) => {
+      const report = query.state.data
+      const error = query.state.error
+      return report?.status === 'PENDING' || (error instanceof ApiError && error.status === 404)
+        ? aiReportRefetchIntervalMs
+        : false
+    },
+    retry: false,
+  })
+
   const historyTradingState =
     isHistorySimulation && simulationDetailQuery.data !== undefined
       ? toTradingResponseFromDetail(simulationDetailQuery.data)
@@ -303,6 +328,10 @@ export function TradingPage() {
   const currentPosition = tradingState?.position ?? null
   const tradingOrders = tradingState?.orders ?? emptyTradingOrders
   const positionHistory = tradingState?.positionHistory ?? emptyPositionHistory
+  const tradeEvaluations =
+    aiReportQuery.data?.status === 'COMPLETED'
+      ? aiReportQuery.data.tradeEvaluations
+      : emptyTradeEvaluations
   const marginValue = Number(margin)
   const availableBalanceValue = toNullableNumber(tradingState?.account.availableBalance ?? null)
   const marginSliderMax = getMarginSliderMax(availableBalanceValue)
@@ -596,7 +625,9 @@ export function TradingPage() {
                       mode={chartMode}
                       orders={tradingOrders}
                       position={currentPosition}
+                      positionHistory={positionHistory}
                       revealedStartTime={isSimulationClosed ? (finishResult?.startTime ?? null) : null}
+                      tradeEvaluations={tradeEvaluations}
                       onLoadOlder={isHistorySimulation ? undefined : handleLoadOlderCandles}
                     />
                   </Suspense>
@@ -619,7 +650,9 @@ export function TradingPage() {
                   positionHistory={positionHistory}
                   tabs={visibleDockTabs}
                 />
-                {finishResult !== null ? <SimulationResultPanel result={finishResult} /> : null}
+                {finishResult !== null ? (
+                  <SimulationResultPanel positionHistory={positionHistory} result={finishResult} />
+                ) : null}
               </section>
             </div>
           ) : null}
@@ -832,10 +865,11 @@ function FinishSimulationModal({
 }
 
 interface SimulationResultPanelProps {
+  positionHistory: SimulationPositionHistoryResponse[]
   result: SimulationFinishResponse
 }
 
-function SimulationResultPanel({ result }: SimulationResultPanelProps) {
+function SimulationResultPanel({ positionHistory, result }: SimulationResultPanelProps) {
   return (
     <section className="simulation-result-panel">
       <div className="simulation-result-header">
@@ -875,7 +909,7 @@ function SimulationResultPanel({ result }: SimulationResultPanelProps) {
         </div>
       </dl>
 
-      <AiSummaryPanel simulationId={result.simulationId} />
+      <AiReportPanel positionHistory={positionHistory} simulationId={result.simulationId} />
     </section>
   )
 }

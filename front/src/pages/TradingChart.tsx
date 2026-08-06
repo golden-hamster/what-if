@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CandlestickSeries,
   ColorType,
@@ -15,11 +15,14 @@ import {
   type ISeriesMarkersPluginApi,
   type LineData,
   type LogicalRange,
+  type MouseEventParams,
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts'
 import type {
   SimulationCandleResponse,
+  AiTradeEvaluationResponse,
+  SimulationPositionHistoryResponse,
   SimulationTradingOrderResponse,
   SimulationTradingPositionResponse,
 } from '../shared/api/simulationApi'
@@ -30,7 +33,18 @@ interface TradingChartProps {
   orders: SimulationTradingOrderResponse[]
   onLoadOlder?: () => void
   position: SimulationTradingPositionResponse | null
+  positionHistory: SimulationPositionHistoryResponse[]
   revealedStartTime: string | null
+  tradeEvaluations: AiTradeEvaluationResponse[]
+}
+
+interface ChartTradeEvaluation {
+  assessment: string
+  markerLabel: '진입' | '종료'
+  oneLineAssessment: string
+  positionId: number
+  side: 'LONG' | 'SHORT'
+  tradeNumber: number
 }
 
 interface TradingChartData {
@@ -78,7 +92,9 @@ export function TradingChart({
   onLoadOlder,
   orders,
   position,
+  positionHistory,
   revealedStartTime,
+  tradeEvaluations,
 }: TradingChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -87,6 +103,8 @@ export function TradingChart({
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
   const candleMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const lineMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
+  const tooltipRef = useRef<HTMLDivElement | null>(null)
+  const activeTooltipTimeRef = useRef<number | null>(null)
   const onLoadOlderRef = useRef(onLoadOlder)
   const hasNavigationIntentRef = useRef(false)
   const chartStateRef = useRef<{
@@ -106,6 +124,17 @@ export function TradingChart({
   const timeAxisContextRef = useRef<TimeAxisContext>({ candles, revealedStartTime })
   const usesDateTimeAxis = toWallClockTimestampMs(revealedStartTime) !== null
   const markerData = useMemo(() => getTradeMarkers(candles, orders), [candles, orders])
+  const tradeEvaluationsByTime = useMemo(
+    () => getTradeEvaluationsByTime(candles, positionHistory, tradeEvaluations),
+    [candles, positionHistory, tradeEvaluations],
+  )
+  const tradeEvaluationsByTimeRef = useRef(tradeEvaluationsByTime)
+  const [hoveredTradeEvaluations, setHoveredTradeEvaluations] = useState<ChartTradeEvaluation[]>([])
+
+  useEffect(() => {
+    tradeEvaluationsByTimeRef.current = tradeEvaluationsByTime
+    hideTradeEvaluationTooltip(tooltipRef.current, activeTooltipTimeRef, setHoveredTradeEvaluations)
+  }, [tradeEvaluationsByTime])
 
   useEffect(() => {
     timeAxisContextRef.current = { candles, revealedStartTime }
@@ -261,14 +290,26 @@ export function TradingChart({
       hasNavigationIntentRef.current = false
       onLoadOlderRef.current?.()
     }
+    const handleCrosshairMove = (event: MouseEventParams<Time>) => {
+      updateTradeEvaluationTooltip(
+        event,
+        container,
+        tooltipRef.current,
+        tradeEvaluationsByTimeRef.current,
+        activeTooltipTimeRef,
+        setHoveredTradeEvaluations,
+      )
+    }
     container.addEventListener('pointerdown', markNavigationIntent)
     container.addEventListener('wheel', markNavigationIntent, { passive: true })
+    chart.subscribeCrosshairMove(handleCrosshairMove)
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleVisibleRangeChange)
 
     return () => {
       cancelAppendAnimation(chartStateRef.current)
       container.removeEventListener('pointerdown', markNavigationIntent)
       container.removeEventListener('wheel', markNavigationIntent)
+      chart.unsubscribeCrosshairMove(handleCrosshairMove)
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange)
       chart.remove()
       chartRef.current = null
@@ -372,9 +413,166 @@ export function TradingChart({
       aria-label={mode === 'candle' ? '표시 중인 캔들 OHLC 흐름' : '표시 중인 캔들 종가 흐름'}
       className="candle-chart trading-view-chart"
       data-candle-count={candles.length}
-      ref={containerRef}
-    />
+    >
+      <div className="trading-chart-canvas" ref={containerRef} />
+      <div className="chart-trade-evaluation-tooltip" ref={tooltipRef} role="tooltip">
+        {hoveredTradeEvaluations.map((evaluation) => (
+          <article key={`${evaluation.positionId}-${evaluation.markerLabel}`}>
+            <span>
+              거래 {evaluation.tradeNumber} · {evaluation.side === 'LONG' ? '롱' : '숏'} ·{' '}
+              {evaluation.markerLabel}
+            </span>
+            <strong>{evaluation.oneLineAssessment}</strong>
+            <p>{evaluation.assessment}</p>
+          </article>
+        ))}
+      </div>
+    </div>
   )
+}
+
+function getTradeEvaluationsByTime(
+  candles: SimulationCandleResponse[],
+  positions: SimulationPositionHistoryResponse[],
+  evaluations: AiTradeEvaluationResponse[],
+): Map<number, ChartTradeEvaluation[]> {
+  if (candles.length === 0 || positions.length === 0 || evaluations.length === 0) {
+    return new Map()
+  }
+
+  const evaluationsByPositionId = new Map(
+    evaluations.map((evaluation) => [evaluation.positionId, evaluation]),
+  )
+  const evaluationsByTime = new Map<number, ChartTradeEvaluation[]>()
+
+  for (const position of positions) {
+    const evaluation = evaluationsByPositionId.get(position.positionId)
+    if (evaluation === undefined) {
+      continue
+    }
+
+    const baseEvaluation = {
+      assessment: evaluation.assessment,
+      oneLineAssessment: evaluation.oneLineAssessment,
+      positionId: position.positionId,
+      side: position.side,
+      tradeNumber: evaluation.tradeNumber,
+    }
+    addTradeEvaluationAtDateTime(
+      evaluationsByTime,
+      candles,
+      position.openedAt,
+      { ...baseEvaluation, markerLabel: '진입' },
+    )
+    if (position.closedAt !== null) {
+      addTradeEvaluationAtDateTime(
+        evaluationsByTime,
+        candles,
+        position.closedAt,
+        { ...baseEvaluation, markerLabel: '종료' },
+      )
+    }
+  }
+
+  return evaluationsByTime
+}
+
+function addTradeEvaluationAtDateTime(
+  evaluationsByTime: Map<number, ChartTradeEvaluation[]>,
+  candles: SimulationCandleResponse[],
+  dateTime: string,
+  evaluation: ChartTradeEvaluation,
+) {
+  const candleTime = findCandleTimeByDateTime(candles, dateTime)
+  if (candleTime === null) {
+    return
+  }
+
+  const existing = evaluationsByTime.get(candleTime) ?? []
+  const isDuplicate = existing.some(
+    (item) => item.positionId === evaluation.positionId && item.markerLabel === evaluation.markerLabel,
+  )
+  if (!isDuplicate) {
+    evaluationsByTime.set(candleTime, [...existing, evaluation])
+  }
+}
+
+function findCandleTimeByDateTime(
+  candles: SimulationCandleResponse[],
+  targetDateTime: string,
+): number | null {
+  const targetTime = Date.parse(targetDateTime)
+  if (!Number.isFinite(targetTime)) {
+    return null
+  }
+
+  const candleIndex = candles.findIndex((candle) => {
+    const openTime = candle.openTime === undefined ? Number.NaN : Date.parse(candle.openTime)
+    const closeTime = candle.closeTime === undefined ? Number.NaN : Date.parse(candle.closeTime)
+    return Number.isFinite(openTime) && Number.isFinite(closeTime) && openTime <= targetTime && targetTime <= closeTime
+  })
+
+  return candleIndex < 0 ? null : candleIndex + 1
+}
+
+function updateTradeEvaluationTooltip(
+  event: MouseEventParams<Time>,
+  container: HTMLDivElement,
+  tooltip: HTMLDivElement | null,
+  evaluationsByTime: Map<number, ChartTradeEvaluation[]>,
+  activeTooltipTimeRef: { current: number | null },
+  setHoveredTradeEvaluations: (evaluations: ChartTradeEvaluation[]) => void,
+) {
+  if (tooltip === null || event.time === undefined || event.point === undefined) {
+    hideTradeEvaluationTooltip(tooltip, activeTooltipTimeRef, setHoveredTradeEvaluations)
+    return
+  }
+
+  const time = Number(event.time)
+  const evaluations = evaluationsByTime.get(time)
+  if (evaluations === undefined) {
+    hideTradeEvaluationTooltip(tooltip, activeTooltipTimeRef, setHoveredTradeEvaluations)
+    return
+  }
+
+  if (activeTooltipTimeRef.current !== time) {
+    activeTooltipTimeRef.current = time
+    setHoveredTradeEvaluations(evaluations)
+  }
+
+  const tooltipWidth = Math.min(360, Math.max(120, container.clientWidth - 24))
+  const tooltipMaxHeight = Math.min(220, Math.max(100, container.clientHeight - 24))
+  const left = Math.min(
+    Math.max(event.point.x + 16, 12),
+    Math.max(12, container.clientWidth - tooltipWidth - 12),
+  )
+  const preferredTop =
+    event.point.y > container.clientHeight / 2
+      ? event.point.y - tooltipMaxHeight - 16
+      : event.point.y + 16
+  const top = Math.min(
+    Math.max(preferredTop, 12),
+    Math.max(12, container.clientHeight - tooltipMaxHeight - 12),
+  )
+  tooltip.style.width = `${tooltipWidth}px`
+  tooltip.style.maxHeight = `${tooltipMaxHeight}px`
+  tooltip.style.left = `${left}px`
+  tooltip.style.top = `${top}px`
+  tooltip.dataset.visible = 'true'
+}
+
+function hideTradeEvaluationTooltip(
+  tooltip: HTMLDivElement | null,
+  activeTooltipTimeRef: { current: number | null },
+  setHoveredTradeEvaluations: (evaluations: ChartTradeEvaluation[]) => void,
+) {
+  if (tooltip !== null) {
+    tooltip.dataset.visible = 'false'
+  }
+  if (activeTooltipTimeRef.current !== null) {
+    activeTooltipTimeRef.current = null
+    setHoveredTradeEvaluations([])
+  }
 }
 
 function getTradingChartData(candles: SimulationCandleResponse[]): TradingChartData {
@@ -604,11 +802,11 @@ function getTradeMarkers(
   const markers: SeriesMarker<Time>[] = []
 
   for (const order of orders) {
-    if (!isExecutedOrder(order) || order.executedSequence === null) {
+    if (!isExecutedOrder(order)) {
       continue
     }
 
-    const markerTime = findCandleTimeByExecutedSequence(candles, order.executedSequence)
+    const markerTime = getExecutedOrderCandleTime(candles, order)
     if (markerTime === null) {
       continue
     }
@@ -626,6 +824,22 @@ function getTradeMarkers(
   }
 
   return markers.sort((left, right) => Number(left.time) - Number(right.time))
+}
+
+function getExecutedOrderCandleTime(
+  candles: SimulationCandleResponse[],
+  order: SimulationTradingOrderResponse,
+): Time | null {
+  if (order.executedSequence !== null) {
+    return findCandleTimeByExecutedSequence(candles, order.executedSequence)
+  }
+
+  if (order.executedAt === null) {
+    return null
+  }
+
+  const candleTime = findCandleTimeByDateTime(candles, order.executedAt)
+  return candleTime === null ? null : (candleTime as Time)
 }
 
 function findCandleTimeByExecutedSequence(

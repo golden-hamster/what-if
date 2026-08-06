@@ -3,7 +3,7 @@ import { withIdempotencyKey } from './idempotency'
 
 export type SimulationAdvanceCount = 1 | 5 | 20 | 50 | 100
 export type SimulationStatus = 'ACTIVE' | 'CLOSED'
-export type AiSummaryStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
+export type AiReportStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
 export const simulationTimeframes = ['1m', '5m', '15m', '30m', '1h', '6h', '1d'] as const
 export type SimulationTimeframe = (typeof simulationTimeframes)[number]
 
@@ -182,17 +182,32 @@ export interface SimulationListResponse {
   simulations: SimulationListItemResponse[]
 }
 
-export interface AiSummaryResponse {
-  citations?: AiSummaryCitationResponse[]
+export interface AiReportResponse {
+  citations?: AiReportCitationResponse[]
   completedAt: string | null
   createdAt: string
   failureReason: string | null
+  overallAssessment: string | null
+  overallHeadline: string | null
+  schemaVersion: number | null
   simulationId: number
-  status: AiSummaryStatus
-  summary: string | null
+  status: AiReportStatus
+  tradeEvaluations: AiTradeEvaluationResponse[]
+  tradingPatternAnalysis: string | null
 }
 
-export interface AiSummaryCitationResponse {
+export interface AiTradeEvaluationResponse {
+  assessment: string
+  marketEventContext: string | null
+  marketEventTitle: string | null
+  oneLineAssessment: string
+  positionId: number
+  referenceBasis: string | null
+  tradeNumber: number
+}
+
+export interface AiReportCitationResponse {
+  contentAvailable: boolean
   documentType: string | null
   fileId: string
   filename: string | null
@@ -200,6 +215,13 @@ export interface AiSummaryCitationResponse {
   publishedAt: string | null
   publisher: string | null
   sourceUrl: string | null
+  title: string | null
+}
+
+export interface AiReportSourceContentResponse {
+  content: string
+  fileId: string
+  filename: string | null
   title: string | null
 }
 
@@ -222,8 +244,8 @@ export function simulationHistoryCandlesQueryKey(simulationId: number) {
   return ['simulation', simulationId, 'history-candles'] as const
 }
 
-export function aiSummaryQueryKey(simulationId: number) {
-  return ['simulation', simulationId, 'ai-summary'] as const
+export function aiReportQueryKey(simulationId: number) {
+  return ['simulation', simulationId, 'ai-report'] as const
 }
 
 export async function getMyActiveSimulation(): Promise<SimulationResponse> {
@@ -358,7 +380,17 @@ export async function createSimulation(): Promise<SimulationResponse> {
   return response.data
 }
 
-export async function getAiSummary(simulationId: number): Promise<AiSummaryResponse> {
-  const response = await request<AiSummaryResponse>(`/api/simulations/${simulationId}/ai-summary`)
+export async function getAiReport(simulationId: number): Promise<AiReportResponse> {
+  const response = await request<AiReportResponse>(`/api/simulations/${simulationId}/ai-report`)
+  return response.data
+}
+
+export async function getAiReportSourceContent(
+  simulationId: number,
+  fileId: string,
+): Promise<AiReportSourceContentResponse> {
+  const response = await request<AiReportSourceContentResponse>(
+    `/api/simulations/${simulationId}/ai-report/citations/${encodeURIComponent(fileId)}/content`,
+  )
   return response.data
 }
