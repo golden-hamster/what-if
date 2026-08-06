@@ -82,7 +82,7 @@ class OutboxEventRepositoryMySqlIntegrationTest {
 
     private OutboxEvent event(Long aggregateId) {
         return OutboxEvent.create(
-                OutboxEventType.AI_SUMMARY_REQUESTED,
+                OutboxEventType.AI_REPORT_REQUESTED,
                 "SIMULATION",
                 aggregateId,
                 "{}",

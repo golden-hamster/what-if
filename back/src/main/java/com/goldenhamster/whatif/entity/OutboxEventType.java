@@ -1,5 +1,5 @@
 package com.goldenhamster.whatif.entity;
 
 public enum OutboxEventType {
-    AI_SUMMARY_REQUESTED
+    AI_REPORT_REQUESTED
 }

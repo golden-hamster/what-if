@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
-import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -140,10 +139,7 @@ class OpenAiResponseTest {
                 }
                 """, OpenAiResponse.class);
 
-        AiReportResult result = response.extractResult();
-
-        assertThat(result.summary()).isEqualTo("검색 근거를 사용한 리포트");
-        assertThat(result.citations()).singleElement().satisfies(citation -> {
+        assertThat(response.extractCitations()).singleElement().satisfies(citation -> {
             assertThat(citation.fileId()).isEqualTo("file_event");
             assertThat(citation.filename()).isEqualTo("2021-09-24-china-ban.md");
             assertThat(citation.title()).isEqualTo("중국, 모든 암호화폐 거래 금지");
@@ -177,9 +173,7 @@ class OpenAiResponseTest {
                 }
                 """, OpenAiResponse.class);
 
-        AiReportResult result = response.extractResult();
-
-        assertThat(result.citations()).singleElement().satisfies(citation -> {
+        assertThat(response.extractCitations()).singleElement().satisfies(citation -> {
             assertThat(citation.fileId()).isEqualTo("file_without_result");
             assertThat(citation.filename()).isEqualTo("source.pdf");
             assertThat(citation.title()).isNull();

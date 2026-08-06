@@ -9,24 +9,29 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.net.URI;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Getter
-@Table(name = "ai_summary_citations")
+@Table(name = "ai_report_citations")
 @Entity
-public class AiSummaryCitation {
+public class AiReportCitation {
+
+    private static final String WHATIF_GITHUB_HOST = "github.com";
+    private static final String WHATIF_GITHUB_PATH = "/golden-hamster/whatif";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "ai_summary_id", nullable = false)
-    private AiSummary aiSummary;
+    @JoinColumn(name = "ai_report_id", nullable = false)
+    private AiReport aiReport;
 
     @Column(nullable = false, length = 255)
     private String fileId;
@@ -51,8 +56,8 @@ public class AiSummaryCitation {
     @Column(length = 20)
     private String language;
 
-    private AiSummaryCitation(
-            AiSummary aiSummary,
+    private AiReportCitation(
+            AiReport aiReport,
             String fileId,
             String filename,
             String title,
@@ -62,7 +67,7 @@ public class AiSummaryCitation {
             LocalDateTime publishedAt,
             String language
     ) {
-        this.aiSummary = aiSummary;
+        this.aiReport = aiReport;
         this.fileId = fileId;
         this.filename = filename;
         this.title = title;
@@ -73,8 +78,8 @@ public class AiSummaryCitation {
         this.language = language;
     }
 
-    static AiSummaryCitation create(
-            AiSummary aiSummary,
+    static AiReportCitation create(
+            AiReport aiReport,
             String fileId,
             String filename,
             String title,
@@ -84,8 +89,8 @@ public class AiSummaryCitation {
             LocalDateTime publishedAt,
             String language
     ) {
-        return new AiSummaryCitation(
-                aiSummary,
+        return new AiReportCitation(
+                aiReport,
                 fileId,
                 filename,
                 title,
@@ -95,5 +100,48 @@ public class AiSummaryCitation {
                 publishedAt,
                 language
         );
+    }
+
+    public String getPublicSourceUrl() {
+        if (sourceUrl == null || sourceUrl.isBlank()) {
+            return null;
+        }
+
+        try {
+            URI uri = URI.create(sourceUrl.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            String path = uri.getPath();
+            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                return null;
+            }
+            if (isWhatIfRepositoryUrl(host, path)) {
+                return null;
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    public boolean isContentAvailable() {
+        return !"internal".equalsIgnoreCase(documentType == null ? "" : documentType.trim())
+                && filename != null
+                && filename.toLowerCase(Locale.ROOT).endsWith(".md")
+                && getPublicSourceUrl() == null;
+    }
+
+    private boolean isWhatIfRepositoryUrl(String host, String path) {
+        if (host == null || path == null) {
+            return false;
+        }
+
+        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        String normalizedPath = path.toLowerCase(Locale.ROOT);
+        boolean githubHost = WHATIF_GITHUB_HOST.equals(normalizedHost)
+                || normalizedHost.endsWith("." + WHATIF_GITHUB_HOST);
+        return githubHost
+                && (WHATIF_GITHUB_PATH.equals(normalizedPath)
+                || normalizedPath.startsWith(WHATIF_GITHUB_PATH + "/"));
     }
 }

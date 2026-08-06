@@ -10,10 +10,10 @@ import com.goldenhamster.whatif.config.AsyncConfig;
 import com.goldenhamster.whatif.config.OutboxProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
 import com.goldenhamster.whatif.dto.ai.AiReportResult;
-import com.goldenhamster.whatif.dto.outbox.AiSummaryRequestedPayload;
+import com.goldenhamster.whatif.dto.outbox.AiReportRequestedPayload;
 import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
-import com.goldenhamster.whatif.entity.AiSummary;
-import com.goldenhamster.whatif.entity.AiSummaryStatus;
+import com.goldenhamster.whatif.entity.AiReport;
+import com.goldenhamster.whatif.entity.AiReportStatus;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.OutboxEventStatus;
@@ -22,7 +22,7 @@ import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.User;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
-import com.goldenhamster.whatif.repository.AiSummaryRepository;
+import com.goldenhamster.whatif.repository.AiReportRepository;
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
@@ -57,13 +57,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @SpringBootTest(properties = "outbox.worker-concurrency=3")
-class AiSummaryOutboxProcessorIntegrationTest {
+class AiReportOutboxProcessorIntegrationTest {
 
     private static final String AGGREGATE_TYPE_SIMULATION = "SIMULATION";
     private static final int EVENT_COUNT = 10;
 
     @Autowired
-    private AiSummaryOutboxProcessor aiSummaryOutboxProcessor;
+    private AiReportOutboxProcessor aiReportOutboxProcessor;
 
     @Autowired
     private OutboxEventService outboxEventService;
@@ -72,7 +72,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
     private OutboxEventRepository outboxEventRepository;
 
     @Autowired
-    private AiSummaryRepository aiSummaryRepository;
+    private AiReportRepository aiReportRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -93,10 +93,10 @@ class AiSummaryOutboxProcessorIntegrationTest {
     private FakeAiReportClient fakeAiReportClient;
 
     @Autowired
-    private AiSummaryStateService aiSummaryStateService;
+    private AiReportStateService aiReportStateService;
 
     @Autowired
-    private AiSummaryOutboxFinalizationService finalizationService;
+    private AiReportOutboxFinalizationService finalizationService;
 
     @Autowired
     private AiReportContextService aiReportContextService;
@@ -114,7 +114,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Autowired
-    @Qualifier(AsyncConfig.AI_SUMMARY_TASK_EXECUTOR)
+    @Qualifier(AsyncConfig.AI_REPORT_TASK_EXECUTOR)
     private ThreadPoolTaskExecutor taskExecutor;
 
     @BeforeEach
@@ -131,21 +131,21 @@ class AiSummaryOutboxProcessorIntegrationTest {
     }
 
     @Test
-    void outbox_event를_처리하면_ai_summary를_생성하고_event를_COMPLETED로_변경한다() throws InterruptedException {
+    void outbox_event를_처리하면_ai_report를_생성하고_event를_COMPLETED로_변경한다() throws InterruptedException {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         fakeAiReportClient.nextSummary = "Outbox로 생성된 AI 리포트";
 
-        aiSummaryOutboxProcessor.processNextEvent();
+        aiReportOutboxProcessor.processNextEvent();
         awaitOutboxStatusCount(OutboxEventStatus.COMPLETED, 1);
 
-        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport aiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         OutboxEvent outboxEvent = findOutboxEvent(simulation.getId());
-        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
-        assertThat(aiSummary.getSummary()).isEqualTo("Outbox로 생성된 AI 리포트");
+        assertThat(aiReport.getStatus()).isEqualTo(AiReportStatus.COMPLETED);
+        assertThat(aiReport.getOverallAssessment()).isEqualTo("Outbox로 생성된 AI 리포트");
         assertThat(outboxEvent.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
         assertThat(outboxEvent.getProcessedAt()).isNotNull();
         assertThat(fakeAiReportClient.callCount.get()).isEqualTo(1);
@@ -158,46 +158,46 @@ class AiSummaryOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         fakeAiReportClient.exception = new AiReportClientException("OpenAI 연결에 실패했습니다.");
 
-        aiSummaryOutboxProcessor.processNextEvent();
+        aiReportOutboxProcessor.processNextEvent();
         awaitCondition(() -> {
             OutboxEvent event = findOutboxEvent(simulation.getId());
             return event.getStatus() == OutboxEventStatus.PENDING && event.getRetryCount() == 1;
         });
 
         OutboxEvent failedOnce = findOutboxEvent(simulation.getId());
-        AiSummary retryingSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport retryingSummary = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(failedOnce.getStatus()).isEqualTo(OutboxEventStatus.PENDING);
         assertThat(failedOnce.getRetryCount()).isEqualTo(1);
-        assertThat(retryingSummary.getStatus()).isEqualTo(AiSummaryStatus.PENDING);
+        assertThat(retryingSummary.getStatus()).isEqualTo(AiReportStatus.PENDING);
 
         awaitWorkerIdle();
         fakeAiReportClient.reset();
         fakeAiReportClient.nextSummary = "재시도 성공";
-        aiSummaryOutboxProcessor.processNextEvent();
+        aiReportOutboxProcessor.processNextEvent();
         awaitOutboxStatusCount(OutboxEventStatus.COMPLETED, 1);
 
         OutboxEvent completed = findOutboxEvent(simulation.getId());
-        AiSummary completedSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport completedSummary = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(completed.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
-        assertThat(completedSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
-        assertThat(completedSummary.getSummary()).isEqualTo("재시도 성공");
+        assertThat(completedSummary.getStatus()).isEqualTo(AiReportStatus.COMPLETED);
+        assertThat(completedSummary.getOverallAssessment()).isEqualTo("재시도 성공");
         assertThat(fakeAiReportClient.callCount.get()).isEqualTo(1);
     }
 
     @Test
-    void 재시도_횟수를_소진하면_outbox와_ai_summary를_함께_FAILED로_확정한다() throws Exception {
+    void 재시도_횟수를_소진하면_outbox와_ai_report를_함께_FAILED로_확정한다() throws Exception {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         fakeAiReportClient.exception = new AiReportClientException("계속되는 OpenAI 연결 실패");
 
         for (int attempt = 1; attempt <= 3; attempt++) {
-            aiSummaryOutboxProcessor.processNextEvent();
+            aiReportOutboxProcessor.processNextEvent();
             int expectedRetryCount = attempt;
             OutboxEventStatus expectedStatus = attempt < 3
                     ? OutboxEventStatus.PENDING
@@ -210,8 +210,8 @@ class AiSummaryOutboxProcessorIntegrationTest {
             awaitWorkerIdle();
 
             if (attempt < 3) {
-                assertThat(aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow().getStatus())
-                        .isEqualTo(AiSummaryStatus.PENDING);
+                assertThat(aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow().getStatus())
+                        .isEqualTo(AiReportStatus.PENDING);
                 jdbcTemplate.update(
                         "UPDATE outbox_events SET next_retry_at = ? WHERE aggregate_id = ?",
                         LocalDateTime.now().minusSeconds(1),
@@ -221,23 +221,23 @@ class AiSummaryOutboxProcessorIntegrationTest {
         }
 
         OutboxEvent failedEvent = findOutboxEvent(simulation.getId());
-        AiSummary failedSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport failedSummary = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(failedEvent.getStatus()).isEqualTo(OutboxEventStatus.FAILED);
         assertThat(failedEvent.getRetryCount()).isEqualTo(3);
-        assertThat(failedSummary.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
+        assertThat(failedSummary.getStatus()).isEqualTo(AiReportStatus.FAILED);
         assertThat(failedSummary.getFailureReason()).isEqualTo("계속되는 OpenAI 연결 실패");
         assertThat(fakeAiReportClient.callCount.get()).isEqualTo(3);
     }
 
     @Test
-    void PROCESSING_event가_timeout되면_PENDING_ai_summary를_다시_시작해_복구한다() throws Exception {
+    void PROCESSING_event가_timeout되면_PENDING_ai_report를_다시_시작해_복구한다() throws Exception {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
         OutboxEvent outboxEvent = outboxEventRepository.saveAndFlush(OutboxEvent.create(
-                OutboxEventType.AI_SUMMARY_REQUESTED,
+                OutboxEventType.AI_REPORT_REQUESTED,
                 AGGREGATE_TYPE_SIMULATION,
                 simulation.getId(),
                 payload(user.getId(), simulation.getId()),
@@ -247,13 +247,13 @@ class AiSummaryOutboxProcessorIntegrationTest {
         outboxEventRepository.saveAndFlush(outboxEvent);
         fakeAiReportClient.nextSummary = "복구 후 생성";
 
-        aiSummaryOutboxProcessor.processNextEvent();
+        aiReportOutboxProcessor.processNextEvent();
         awaitOutboxStatusCount(OutboxEventStatus.COMPLETED, 1);
 
-        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport aiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         OutboxEvent recovered = findOutboxEvent(simulation.getId());
-        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
-        assertThat(aiSummary.getSummary()).isEqualTo("복구 후 생성");
+        assertThat(aiReport.getStatus()).isEqualTo(AiReportStatus.COMPLETED);
+        assertThat(aiReport.getOverallAssessment()).isEqualTo("복구 후 생성");
         assertThat(recovered.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
         assertThat(fakeAiReportClient.callCount.get()).isEqualTo(1);
     }
@@ -264,9 +264,9 @@ class AiSummaryOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
         OutboxEvent outboxEvent = outboxEventRepository.saveAndFlush(OutboxEvent.create(
-                OutboxEventType.AI_SUMMARY_REQUESTED,
+                OutboxEventType.AI_REPORT_REQUESTED,
                 AGGREGATE_TYPE_SIMULATION,
                 simulation.getId(),
                 payload(user.getId(), simulation.getId()),
@@ -277,16 +277,16 @@ class AiSummaryOutboxProcessorIntegrationTest {
         long initialFencingToken = outboxEvent.getFencingToken();
         fakeAiReportClient.nextSummary = "재개 후 생성";
 
-        AiSummaryOutboxProcessor nextProcessor = createProcessor(fakeAiReportClient);
+        AiReportOutboxProcessor nextProcessor = createProcessor(fakeAiReportClient);
         nextProcessor.processNextEvent();
 
-        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport aiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         OutboxEvent completed = findOutboxEvent(simulation.getId());
         assertThat(completed.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
         assertThat(completed.getRetryCount()).isZero();
         assertThat(completed.getFencingToken()).isEqualTo(initialFencingToken + 1L);
-        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
-        assertThat(aiSummary.getSummary()).isEqualTo("재개 후 생성");
+        assertThat(aiReport.getStatus()).isEqualTo(AiReportStatus.COMPLETED);
+        assertThat(aiReport.getOverallAssessment()).isEqualTo("재개 후 생성");
         assertThat(fakeAiReportClient.callCount.get()).isEqualTo(1);
     }
 
@@ -329,19 +329,19 @@ class AiSummaryOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
 
         CountDownLatch workerAStarted = new CountDownLatch(1);
         CountDownLatch releaseWorkerA = new CountDownLatch(1);
         ExecutorService workerAExecutor = Executors.newSingleThreadExecutor();
         ExecutorService workerBExecutor = Executors.newSingleThreadExecutor();
-        AiSummaryOutboxProcessor workerA = createProcessor(prompt -> {
+        AiReportOutboxProcessor workerA = createProcessor(prompt -> {
             workerAStarted.countDown();
             awaitLatch(releaseWorkerA);
             throw new AiReportClientException("이전 worker의 늦은 실패");
         });
-        AiSummaryOutboxProcessor workerB = createProcessor(
-                prompt -> AiReportResult.withoutCitations("재선점한 worker의 리포트")
+        AiReportOutboxProcessor workerB = createProcessor(
+                prompt -> com.goldenhamster.whatif.support.AiReportTestData.result("재선점한 worker의 리포트")
         );
 
         try {
@@ -361,7 +361,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
             awaitOutboxStatusCount(OutboxEventStatus.COMPLETED, 1);
             assertThat(findOutboxEvent(simulation.getId()).getFencingToken())
                     .isEqualTo(workerAFencingToken + 1L);
-            assertThat(aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow().getSummary())
+            assertThat(aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow().getOverallAssessment())
                     .isEqualTo("재선점한 worker의 리포트");
 
             releaseWorkerA.countDown();
@@ -371,12 +371,12 @@ class AiSummaryOutboxProcessorIntegrationTest {
             assertThat(workerBExecutor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
 
             OutboxEvent finalOutboxEvent = findOutboxEvent(simulation.getId());
-            AiSummary finalAiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+            AiReport finalAiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
             assertThat(finalOutboxEvent.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
             assertThat(finalOutboxEvent.getRetryCount()).isZero();
             assertThat(finalOutboxEvent.getFailureReason()).isNull();
-            assertThat(finalAiSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
-            assertThat(finalAiSummary.getSummary()).isEqualTo("재선점한 worker의 리포트");
+            assertThat(finalAiReport.getStatus()).isEqualTo(AiReportStatus.COMPLETED);
+            assertThat(finalAiReport.getOverallAssessment()).isEqualTo("재선점한 worker의 리포트");
         } finally {
             releaseWorkerA.countDown();
             workerAExecutor.shutdownNow();
@@ -390,7 +390,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
 
         CountDownLatch workerAStarted = new CountDownLatch(1);
         CountDownLatch workerBStarted = new CountDownLatch(1);
@@ -398,15 +398,15 @@ class AiSummaryOutboxProcessorIntegrationTest {
         CountDownLatch releaseWorkerB = new CountDownLatch(1);
         ExecutorService workerAExecutor = Executors.newSingleThreadExecutor();
         ExecutorService workerBExecutor = Executors.newSingleThreadExecutor();
-        AiSummaryOutboxProcessor workerA = createProcessor(prompt -> {
+        AiReportOutboxProcessor workerA = createProcessor(prompt -> {
             workerAStarted.countDown();
             awaitLatch(releaseWorkerA);
-            return AiReportResult.withoutCitations("이전 worker의 리포트");
+            return com.goldenhamster.whatif.support.AiReportTestData.result("이전 worker의 리포트");
         });
-        AiSummaryOutboxProcessor workerB = createProcessor(prompt -> {
+        AiReportOutboxProcessor workerB = createProcessor(prompt -> {
             workerBStarted.countDown();
             awaitLatch(releaseWorkerB);
-            return AiReportResult.withoutCitations("재선점한 worker의 리포트");
+            return com.goldenhamster.whatif.support.AiReportTestData.result("재선점한 worker의 리포트");
         });
 
         try {
@@ -431,23 +431,23 @@ class AiSummaryOutboxProcessorIntegrationTest {
             assertThat(workerAExecutor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
 
             OutboxEvent afterStaleSuccess = findOutboxEvent(simulation.getId());
-            AiSummary summaryBeforeCurrentWorkerFinishes = aiSummaryRepository
+            AiReport summaryBeforeCurrentWorkerFinishes = aiReportRepository
                     .findBySimulationId(simulation.getId())
                     .orElseThrow();
             assertThat(afterStaleSuccess.getStatus()).isEqualTo(OutboxEventStatus.PROCESSING);
             assertThat(afterStaleSuccess.getFencingToken()).isEqualTo(workerAFencingToken + 1L);
-            assertThat(summaryBeforeCurrentWorkerFinishes.getStatus()).isEqualTo(AiSummaryStatus.PENDING);
-            assertThat(summaryBeforeCurrentWorkerFinishes.getSummary()).isNull();
+            assertThat(summaryBeforeCurrentWorkerFinishes.getStatus()).isEqualTo(AiReportStatus.PENDING);
+            assertThat(summaryBeforeCurrentWorkerFinishes.getOverallAssessment()).isNull();
 
             releaseWorkerB.countDown();
             workerBExecutor.shutdown();
             assertThat(workerBExecutor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
 
             OutboxEvent finalOutboxEvent = findOutboxEvent(simulation.getId());
-            AiSummary finalAiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+            AiReport finalAiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
             assertThat(finalOutboxEvent.getStatus()).isEqualTo(OutboxEventStatus.COMPLETED);
-            assertThat(finalAiSummary.getStatus()).isEqualTo(AiSummaryStatus.COMPLETED);
-            assertThat(finalAiSummary.getSummary()).isEqualTo("재선점한 worker의 리포트");
+            assertThat(finalAiReport.getStatus()).isEqualTo(AiReportStatus.COMPLETED);
+            assertThat(finalAiReport.getOverallAssessment()).isEqualTo("재선점한 worker의 리포트");
         } finally {
             releaseWorkerA.countDown();
             releaseWorkerB.countDown();
@@ -457,13 +457,13 @@ class AiSummaryOutboxProcessorIntegrationTest {
     }
 
     @Test
-    void 최종_확정_transaction이_rollback되면_outbox와_ai_summary가_모두_원래_상태로_돌아간다() {
+    void 최종_확정_transaction이_rollback되면_outbox와_ai_report가_모두_원래_상태로_돌아간다() {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        AiSummary pendingSummary = aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        AiReport pendingSummary = aiReportRepository.saveAndFlush(AiReport.pending(simulation));
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         OutboxEventJob job = claimOneProcessableEvent();
 
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
@@ -471,18 +471,18 @@ class AiSummaryOutboxProcessorIntegrationTest {
                     job.eventId(),
                     job.fencingToken(),
                     pendingSummary.getId(),
-                    "rollback될 리포트"
+                    com.goldenhamster.whatif.support.AiReportTestData.result("rollback될 리포트")
             );
             throw new IllegalStateException("강제 rollback");
         })).isInstanceOf(IllegalStateException.class)
                 .hasMessage("강제 rollback");
 
         OutboxEvent outboxEvent = findOutboxEvent(simulation.getId());
-        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport aiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(outboxEvent.getStatus()).isEqualTo(OutboxEventStatus.PROCESSING);
         assertThat(outboxEvent.getFencingToken()).isEqualTo(job.fencingToken());
-        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.PENDING);
-        assertThat(aiSummary.getSummary()).isNull();
+        assertThat(aiReport.getStatus()).isEqualTo(AiReportStatus.PENDING);
+        assertThat(aiReport.getOverallAssessment()).isNull();
     }
 
     @Test
@@ -491,8 +491,8 @@ class AiSummaryOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
-        aiSummaryRepository.saveAndFlush(AiSummary.failed(simulation, "현재 worker가 확정한 실패"));
-        outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+        aiReportRepository.saveAndFlush(AiReport.failed(simulation, "현재 worker가 확정한 실패"));
+        outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
 
         OutboxEventJob staleJob = claimOneProcessableEvent();
         jdbcTemplate.update(
@@ -502,18 +502,18 @@ class AiSummaryOutboxProcessorIntegrationTest {
         );
         OutboxEventJob currentJob = claimOneProcessableEvent();
 
-        AiSummaryGenerationPreparation preparation = aiSummaryStateService.prepareGeneration(
+        AiReportGenerationPreparation preparation = aiReportStateService.prepareGeneration(
                 staleJob.eventId(),
                 staleJob.fencingToken(),
                 user.getId(),
                 simulation.getId()
         );
 
-        AiSummary aiSummary = aiSummaryRepository.findBySimulationId(simulation.getId()).orElseThrow();
+        AiReport aiReport = aiReportRepository.findBySimulationId(simulation.getId()).orElseThrow();
         assertThat(currentJob.fencingToken()).isEqualTo(staleJob.fencingToken() + 1L);
         assertThat(preparation.isDiscarded()).isTrue();
-        assertThat(aiSummary.getStatus()).isEqualTo(AiSummaryStatus.FAILED);
-        assertThat(aiSummary.getFailureReason()).isEqualTo("현재 worker가 확정한 실패");
+        assertThat(aiReport.getStatus()).isEqualTo(AiReportStatus.FAILED);
+        assertThat(aiReport.getFailureReason()).isEqualTo("현재 worker가 확정한 실패");
     }
 
     @Test
@@ -538,32 +538,32 @@ class AiSummaryOutboxProcessorIntegrationTest {
         assertThat(countOutboxStatus(OutboxEventStatus.COMPLETED)).isEqualTo(EVENT_COUNT);
         assertThat(countOutboxStatus(OutboxEventStatus.PENDING)).isZero();
         assertThat(countOutboxStatus(OutboxEventStatus.PROCESSING)).isZero();
-        assertThat(aiSummaryRepository.findAll()).hasSize(EVENT_COUNT)
-                .allMatch(summary -> summary.getStatus() == AiSummaryStatus.COMPLETED);
+        assertThat(aiReportRepository.findAll()).hasSize(EVENT_COUNT)
+                .allMatch(summary -> summary.getStatus() == AiReportStatus.COMPLETED);
     }
 
     private OutboxEvent findOutboxEvent(Long simulationId) {
         return outboxEventRepository.findByEventTypeAndAggregateTypeAndAggregateId(
-                OutboxEventType.AI_SUMMARY_REQUESTED,
+                OutboxEventType.AI_REPORT_REQUESTED,
                 AGGREGATE_TYPE_SIMULATION,
                 simulationId
         ).orElseThrow();
     }
 
-    private AiSummaryOutboxProcessor createProcessor(AiReportClient aiReportClient) {
-        AiSummaryGenerateService generateService = new AiSummaryGenerateService(
-                aiSummaryStateService,
+    private AiReportOutboxProcessor createProcessor(AiReportClient aiReportClient) {
+        AiReportGenerateService generateService = new AiReportGenerateService(
+                aiReportStateService,
                 finalizationService,
                 outboxEventService,
                 aiReportContextService,
                 aiReportPromptBuilder,
                 aiReportClient
         );
-        return new AiSummaryOutboxProcessor(outboxEventService, generateService, objectMapper);
+        return new AiReportOutboxProcessor(outboxEventService, generateService, objectMapper);
     }
 
     private void processNextAvailableEvent() {
-        while (!aiSummaryOutboxProcessor.processNextEvent()) {
+        while (!aiReportOutboxProcessor.processNextEvent()) {
             try {
                 Thread.sleep(10L);
             } catch (InterruptedException exception) {
@@ -601,7 +601,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
     }
 
     private String payload(Long userId, Long simulationId) throws JsonProcessingException {
-        return objectMapper.writeValueAsString(AiSummaryRequestedPayload.of(userId, simulationId));
+        return objectMapper.writeValueAsString(AiReportRequestedPayload.of(userId, simulationId));
     }
 
     private void saveOutboxEvents(int count) {
@@ -610,7 +610,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
             User user = saveUser();
             Simulation simulation = saveClosedSimulation(user, asset);
             saveStats(simulation);
-            outboxEventService.createAiSummaryRequested(user.getId(), simulation.getId());
+            outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         }
     }
 
@@ -692,7 +692,10 @@ class AiSummaryOutboxProcessorIntegrationTest {
         jdbcTemplate.execute("SET REFERENTIAL_INTEGRITY FALSE");
         jdbcTemplate.execute("TRUNCATE TABLE outbox_events");
         jdbcTemplate.execute("TRUNCATE TABLE idempotency_keys");
-        jdbcTemplate.execute("TRUNCATE TABLE ai_summaries");
+        jdbcTemplate.execute("TRUNCATE TABLE position_executions");
+        jdbcTemplate.execute("TRUNCATE TABLE ai_trade_evaluations");
+        jdbcTemplate.execute("TRUNCATE TABLE ai_report_citations");
+        jdbcTemplate.execute("TRUNCATE TABLE ai_reports");
         jdbcTemplate.execute("TRUNCATE TABLE simulation_stats");
         jdbcTemplate.execute("TRUNCATE TABLE positions");
         jdbcTemplate.execute("TRUNCATE TABLE orders");
@@ -705,7 +708,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
     }
 
     @TestConfiguration
-    static class AiSummaryOutboxProcessorIntegrationTestConfig {
+    static class AiReportOutboxProcessorIntegrationTestConfig {
 
         @Bean
         @Primary
@@ -736,7 +739,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
                 if (exception != null) {
                     throw exception;
                 }
-                return AiReportResult.withoutCitations(nextSummary);
+                return com.goldenhamster.whatif.support.AiReportTestData.result(nextSummary);
             } finally {
                 activeCalls.decrementAndGet();
             }

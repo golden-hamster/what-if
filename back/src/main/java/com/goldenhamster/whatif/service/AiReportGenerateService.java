@@ -20,22 +20,22 @@ import org.springframework.web.client.RestClientResponseException;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AiSummaryGenerateService {
+public class AiReportGenerateService {
 
-    private final AiSummaryStateService aiSummaryStateService;
-    private final AiSummaryOutboxFinalizationService finalizationService;
+    private final AiReportStateService aiReportStateService;
+    private final AiReportOutboxFinalizationService finalizationService;
     private final OutboxEventService outboxEventService;
     private final AiReportContextService aiReportContextService;
     private final AiReportPromptBuilder aiReportPromptBuilder;
     private final AiReportClient aiReportClient;
 
-    public AiSummaryGenerationResult generateSummaryFromOutbox(
+    public AiReportGenerationResult generateSummaryFromOutbox(
             Long outboxEventId,
             long fencingToken,
             Long userId,
             Long simulationId
     ) {
-        AiSummaryGenerationPreparation preparation = prepareGeneration(
+        AiReportGenerationPreparation preparation = prepareGeneration(
                 outboxEventId,
                 fencingToken,
                 userId,
@@ -43,20 +43,20 @@ public class AiSummaryGenerateService {
         );
         if (preparation.isDiscarded()) {
             log.info(
-                    "Stale AI summary generation attempt discarded before execution",
-                    kv("event", "ai_summary_stale_attempt_discarded"),
+                    "Stale AI report generation attempt discarded before execution",
+                    kv("event", "ai_report_stale_attempt_discarded"),
                     kv("outbox_event_id", outboxEventId),
                     kv("fencing_token", fencingToken),
                     kv("simulation_id", simulationId)
             );
-            return AiSummaryGenerationResult.discarded();
+            return AiReportGenerationResult.discarded();
         }
         if (preparation.isCompleted()) {
             log.info(
-                    "AI summary already completed",
+                    "AI report already completed",
                     kv("user_id", userId),
                     kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId())
+                    kv("ai_report_id", preparation.aiReportId())
             );
             return finalizationService.completeExisting(
                     outboxEventId,
@@ -68,90 +68,91 @@ public class AiSummaryGenerateService {
         AiReportResult reportResult;
         try {
             log.info(
-                    "AI summary generation started",
+                    "AI report generation started",
                     kv("user_id", userId),
                     kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId())
+                    kv("ai_report_id", preparation.aiReportId())
             );
             AiReportContext context = aiReportContextService.buildContext(simulationId);
             AiReportPrompt prompt = aiReportPromptBuilder.build(context);
             reportResult = aiReportClient.generate(prompt);
+            reportResult.validateTradeNumbers(context.positions().size());
         } catch (AiReportClientException exception) {
             log.warn(
-                    "AI summary generation failed",
+                    "AI report generation failed",
                     kv("user_id", userId),
                     kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("ai_report_id", preparation.aiReportId()),
                     kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
             return finalizationService.failOrRetry(
                     outboxEventId,
                     fencingToken,
-                    preparation.aiSummaryId(),
+                    preparation.aiReportId(),
                     exception.getMessage(),
                     isRetryable(exception)
             );
         } catch (AiReportPromptBuildException | SimulationStatsNotFoundException exception) {
             log.warn(
-                    "AI summary generation failed",
+                    "AI report generation failed",
                     kv("user_id", userId),
                     kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("ai_report_id", preparation.aiReportId()),
                     kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
             return finalizationService.failOrRetry(
                     outboxEventId,
                     fencingToken,
-                    preparation.aiSummaryId(),
+                    preparation.aiReportId(),
                     exception.getMessage(),
                     false
             );
         } catch (RuntimeException exception) {
             log.error(
-                    "AI summary generation failed unexpectedly",
+                    "AI report generation failed unexpectedly",
                     kv("user_id", userId),
                     kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("ai_report_id", preparation.aiReportId()),
                     kv("exception", exception.getClass().getSimpleName()),
                     exception
             );
             return finalizationService.failOrRetry(
                     outboxEventId,
                     fencingToken,
-                    preparation.aiSummaryId(),
+                    preparation.aiReportId(),
                     exception.getMessage(),
                     true
             );
         }
 
-        AiSummaryGenerationResult result = finalizationService.complete(
+        AiReportGenerationResult result = finalizationService.complete(
                 outboxEventId,
                 fencingToken,
-                preparation.aiSummaryId(),
+                preparation.aiReportId(),
                 reportResult
         );
         if (!result.isDiscarded()) {
             log.info(
-                    "AI summary generation completed",
+                    "AI report generation completed",
                     kv("user_id", userId),
                     kv("simulation_id", simulationId),
-                    kv("ai_summary_id", preparation.aiSummaryId()),
+                    kv("ai_report_id", preparation.aiReportId()),
                     kv("fencing_token", fencingToken)
             );
         }
         return result;
     }
 
-    private AiSummaryGenerationPreparation prepareGeneration(
+    private AiReportGenerationPreparation prepareGeneration(
             Long outboxEventId,
             long fencingToken,
             Long userId,
             Long simulationId
     ) {
         try {
-            return aiSummaryStateService.prepareGeneration(
+            return aiReportStateService.prepareGeneration(
                     outboxEventId,
                     fencingToken,
                     userId,

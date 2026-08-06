@@ -5,7 +5,7 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.config.OutboxProperties;
-import com.goldenhamster.whatif.dto.outbox.AiSummaryRequestedPayload;
+import com.goldenhamster.whatif.dto.outbox.AiReportRequestedPayload;
 import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
 import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.OutboxEventStatus;
@@ -31,12 +31,12 @@ public class OutboxEventService {
     private final ObjectMapper objectMapper;
 
     @Transactional
-    public void createAiSummaryRequested(Long userId, Long simulationId) {
+    public void createAiReportRequested(Long userId, Long simulationId) {
         OutboxEvent outboxEvent = outboxEventRepository.save(OutboxEvent.create(
-                OutboxEventType.AI_SUMMARY_REQUESTED,
+                OutboxEventType.AI_REPORT_REQUESTED,
                 AGGREGATE_TYPE_SIMULATION,
                 simulationId,
-                writePayload(AiSummaryRequestedPayload.of(userId, simulationId)),
+                writePayload(AiReportRequestedPayload.of(userId, simulationId)),
                 LocalDateTime.now()
         ));
         log.info(
@@ -193,7 +193,7 @@ public class OutboxEventService {
         return failureReason;
     }
 
-    private String writePayload(AiSummaryRequestedPayload payload) {
+    private String writePayload(AiReportRequestedPayload payload) {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException exception) {

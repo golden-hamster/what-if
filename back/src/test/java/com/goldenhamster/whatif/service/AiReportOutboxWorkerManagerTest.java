@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-class AiSummaryOutboxWorkerManagerTest {
+class AiReportOutboxWorkerManagerTest {
 
-    private AiSummaryOutboxWorkerManager manager;
+    private AiReportOutboxWorkerManager manager;
     private ThreadPoolTaskExecutor executor;
 
     @AfterEach
@@ -39,14 +39,14 @@ class AiSummaryOutboxWorkerManagerTest {
     void 설정한_개수만큼_고정_worker를_시작하고_안전하게_종료한다() throws Exception {
         int workerCount = 3;
         CountDownLatch firstPolls = new CountDownLatch(workerCount);
-        AiSummaryOutboxProcessor processor = mock(AiSummaryOutboxProcessor.class);
+        AiReportOutboxProcessor processor = mock(AiReportOutboxProcessor.class);
         when(processor.processNextEvent()).thenAnswer(invocation -> {
             firstPolls.countDown();
             return false;
         });
         OutboxProperties properties = properties(workerCount, Duration.ofSeconds(1));
         executor = initializedExecutor(properties);
-        manager = new AiSummaryOutboxWorkerManager(processor, executor, properties);
+        manager = new AiReportOutboxWorkerManager(processor, executor, properties);
 
         manager.start();
 
@@ -64,7 +64,7 @@ class AiSummaryOutboxWorkerManagerTest {
     void 한_iteration이_실패해도_worker는_backoff_후_다음_event를_polling한다() throws Exception {
         CountDownLatch retried = new CountDownLatch(1);
         AtomicInteger attempts = new AtomicInteger();
-        AiSummaryOutboxProcessor processor = mock(AiSummaryOutboxProcessor.class);
+        AiReportOutboxProcessor processor = mock(AiReportOutboxProcessor.class);
         when(processor.processNextEvent()).thenAnswer(invocation -> {
             if (attempts.getAndIncrement() == 0) {
                 throw new IllegalStateException("temporary database error");
@@ -74,7 +74,7 @@ class AiSummaryOutboxWorkerManagerTest {
         });
         OutboxProperties properties = properties(1, Duration.ofMillis(10));
         executor = initializedExecutor(properties);
-        manager = new AiSummaryOutboxWorkerManager(processor, executor, properties);
+        manager = new AiReportOutboxWorkerManager(processor, executor, properties);
 
         manager.start();
 
@@ -86,7 +86,7 @@ class AiSummaryOutboxWorkerManagerTest {
     void stop은_worker_종료를_직접_기다리지_않고_executor에_위임한다() throws Exception {
         CountDownLatch processingStarted = new CountDownLatch(1);
         CountDownLatch releaseProcessing = new CountDownLatch(1);
-        AiSummaryOutboxProcessor processor = mock(AiSummaryOutboxProcessor.class);
+        AiReportOutboxProcessor processor = mock(AiReportOutboxProcessor.class);
         when(processor.processNextEvent()).thenAnswer(invocation -> {
             processingStarted.countDown();
             releaseProcessing.await(2, TimeUnit.SECONDS);
@@ -94,7 +94,7 @@ class AiSummaryOutboxWorkerManagerTest {
         });
         OutboxProperties properties = properties(1, Duration.ofSeconds(1));
         executor = initializedExecutor(properties);
-        manager = new AiSummaryOutboxWorkerManager(processor, executor, properties);
+        manager = new AiReportOutboxWorkerManager(processor, executor, properties);
         manager.start();
         assertThat(processingStarted.await(2, TimeUnit.SECONDS)).isTrue();
 
@@ -106,7 +106,7 @@ class AiSummaryOutboxWorkerManagerTest {
     }
 
     private ThreadPoolTaskExecutor initializedExecutor(OutboxProperties properties) {
-        ThreadPoolTaskExecutor taskExecutor = new AsyncConfig().aiSummaryTaskExecutor(properties);
+        ThreadPoolTaskExecutor taskExecutor = new AsyncConfig().aiReportTaskExecutor(properties);
         taskExecutor.initialize();
         return taskExecutor;
     }

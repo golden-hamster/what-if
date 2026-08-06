@@ -1,6 +1,6 @@
 package com.goldenhamster.whatif.entity;
 
-public enum AiSummaryStatus {
+public enum AiReportStatus {
     PENDING,
     COMPLETED,
     FAILED

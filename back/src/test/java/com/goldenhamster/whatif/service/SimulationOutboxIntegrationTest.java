@@ -3,7 +3,7 @@ package com.goldenhamster.whatif.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.goldenhamster.whatif.dto.outbox.AiSummaryRequestedPayload;
+import com.goldenhamster.whatif.dto.outbox.AiReportRequestedPayload;
 import com.goldenhamster.whatif.entity.Account;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
@@ -60,7 +60,7 @@ class SimulationOutboxIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void simulation_종료시_ai_summary_outbox_event를_같은_트랜잭션에_저장한다() throws Exception {
+    void simulation_종료시_ai_report_outbox_event를_같은_트랜잭션에_저장한다() throws Exception {
         User user = createUserWithAccount();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         LocalDateTime start = LocalDateTime.of(2021, 1, 1, 0, 0);
@@ -77,13 +77,13 @@ class SimulationOutboxIntegrationTest {
         simulationService.finishSimulationByUserId(user.getId());
 
         OutboxEvent outboxEvent = outboxEventRepository.findByEventTypeAndAggregateTypeAndAggregateId(
-                OutboxEventType.AI_SUMMARY_REQUESTED,
+                OutboxEventType.AI_REPORT_REQUESTED,
                 AGGREGATE_TYPE_SIMULATION,
                 simulation.getId()
         ).orElseThrow();
-        AiSummaryRequestedPayload payload = objectMapper.readValue(
+        AiReportRequestedPayload payload = objectMapper.readValue(
                 outboxEvent.getPayload(),
-                AiSummaryRequestedPayload.class
+                AiReportRequestedPayload.class
         );
 
         assertThat(outboxEvent.getStatus()).isEqualTo(OutboxEventStatus.PENDING);

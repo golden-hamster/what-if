@@ -1,21 +1,25 @@
 package com.goldenhamster.whatif.service;
 
-import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.dto.ai.response.AiReportResponse;
 import com.goldenhamster.whatif.dto.ai.AiReportResult;
-import com.goldenhamster.whatif.entity.AiSummary;
+import com.goldenhamster.whatif.entity.AiReport;
 import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
-import com.goldenhamster.whatif.exception.ai.AiSummaryNotFoundException;
+import com.goldenhamster.whatif.exception.ai.AiReportNotFoundException;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
-import com.goldenhamster.whatif.repository.AiSummaryRepository;
+import com.goldenhamster.whatif.repository.AiReportRepository;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
+import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,14 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class AiSummaryStateService {
+public class AiReportStateService {
 
     private final SimulationRepository simulationRepository;
-    private final AiSummaryRepository aiSummaryRepository;
+    private final AiReportRepository aiReportRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final PositionRepository positionRepository;
 
     @Transactional
-    public AiSummaryGenerationPreparation prepareGeneration(
+    public AiReportGenerationPreparation prepareGeneration(
             Long outboxEventId,
             long fencingToken,
             Long userId,
@@ -38,7 +43,7 @@ public class AiSummaryStateService {
     ) {
         OutboxEvent outboxEvent = outboxEventRepository.findByIdForUpdate(outboxEventId).orElse(null);
         if (outboxEvent == null || !outboxEvent.isOwnedBy(fencingToken)) {
-            return AiSummaryGenerationPreparation.stale();
+            return AiReportGenerationPreparation.stale();
         }
 
         Simulation simulation = simulationRepository.findById(simulationId)
@@ -46,28 +51,31 @@ public class AiSummaryStateService {
         validateOwner(userId, simulation);
         validateClosed(simulation);
 
-        return aiSummaryRepository.findBySimulationId(simulationId)
+        return aiReportRepository.findBySimulationId(simulationId)
                 .map(this::prepareExistingSummary)
                 .orElseGet(() -> createPendingSummary(simulation));
     }
 
     @Transactional
-    public AiSummaryResponse completeGeneration(Long aiSummaryId, String summary, LocalDateTime completedAt) {
-        return completeGeneration(aiSummaryId, AiReportResult.withoutCitations(summary), completedAt);
-    }
-
-    @Transactional
-    public AiSummaryResponse completeGeneration(
-            Long aiSummaryId,
+    public AiReportResponse completeGeneration(
+            Long aiReportId,
             AiReportResult result,
             LocalDateTime completedAt
     ) {
-        AiSummary aiSummary = getAiSummary(aiSummaryId);
-        aiSummary.complete(result.summary(), completedAt);
-        aiSummary.clearCitations();
+        AiReport aiReport = getAiReport(aiReportId);
+        var positions = positionRepository.findPositionHistoryBySimulationId(
+                aiReport.getSimulation().getId()
+        );
+        result.validateTradeNumbers(positions.size());
+        Map<Integer, com.goldenhamster.whatif.entity.Position> positionsByTradeNumber =
+                IntStream.range(0, positions.size())
+                        .boxed()
+                        .collect(Collectors.toMap(index -> index + 1, positions::get));
+        aiReport.complete(result.content(), positionsByTradeNumber, completedAt);
+        aiReport.clearCitations();
         result.citations().stream()
                 .filter(citation -> citation.fileId() != null && !citation.fileId().isBlank())
-                .forEach(citation -> aiSummary.addCitation(
+                .forEach(citation -> aiReport.addCitation(
                         citation.fileId(),
                         citation.filename(),
                         citation.title(),
@@ -83,40 +91,40 @@ public class AiSummaryStateService {
                                 ),
                         citation.language()
                 ));
-        return AiSummaryResponse.from(aiSummary);
+        return AiReportResponse.from(aiReport);
     }
 
     @Transactional
-    public AiSummaryResponse failGeneration(Long aiSummaryId, String failureReason) {
-        AiSummary aiSummary = getAiSummary(aiSummaryId);
-        aiSummary.fail(failureReason);
-        return AiSummaryResponse.from(aiSummary);
+    public AiReportResponse failGeneration(Long aiReportId, String failureReason) {
+        AiReport aiReport = getAiReport(aiReportId);
+        aiReport.fail(failureReason);
+        return AiReportResponse.from(aiReport);
     }
 
     @Transactional
-    public AiSummaryResponse markPendingForRetry(Long aiSummaryId) {
-        AiSummary aiSummary = getAiSummary(aiSummaryId);
-        aiSummary.startGeneration();
-        return AiSummaryResponse.from(aiSummary);
+    public AiReportResponse markPendingForRetry(Long aiReportId) {
+        AiReport aiReport = getAiReport(aiReportId);
+        aiReport.startGeneration();
+        return AiReportResponse.from(aiReport);
     }
 
-    private AiSummaryGenerationPreparation prepareExistingSummary(AiSummary aiSummary) {
-        if (aiSummary.isCompleted()) {
-            return AiSummaryGenerationPreparation.completed(aiSummary.getId(), AiSummaryResponse.from(aiSummary));
+    private AiReportGenerationPreparation prepareExistingSummary(AiReport aiReport) {
+        if (aiReport.isCompleted()) {
+            return AiReportGenerationPreparation.completed(aiReport.getId(), AiReportResponse.from(aiReport));
         }
 
-        aiSummary.startGeneration();
-        return AiSummaryGenerationPreparation.pending(aiSummary.getId());
+        aiReport.startGeneration();
+        return AiReportGenerationPreparation.pending(aiReport.getId());
     }
 
-    private AiSummaryGenerationPreparation createPendingSummary(Simulation simulation) {
-        AiSummary aiSummary = aiSummaryRepository.saveAndFlush(AiSummary.pending(simulation));
-        return AiSummaryGenerationPreparation.pending(aiSummary.getId());
+    private AiReportGenerationPreparation createPendingSummary(Simulation simulation) {
+        AiReport aiReport = aiReportRepository.saveAndFlush(AiReport.pending(simulation));
+        return AiReportGenerationPreparation.pending(aiReport.getId());
     }
 
-    private AiSummary getAiSummary(Long aiSummaryId) {
-        return aiSummaryRepository.findById(aiSummaryId)
-                .orElseThrow(AiSummaryNotFoundException::new);
+    private AiReport getAiReport(Long aiReportId) {
+        return aiReportRepository.findById(aiReportId)
+                .orElseThrow(AiReportNotFoundException::new);
     }
 
     private void validateOwner(Long userId, Simulation simulation) {

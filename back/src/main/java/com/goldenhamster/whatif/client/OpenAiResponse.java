@@ -40,12 +40,10 @@ record OpenAiResponse(
         throw new AiReportClientException("OpenAI 응답에서 리포트 내용을 찾을 수 없습니다.");
     }
 
-    AiReportResult extractResult() {
-        String summary = extractOutputText();
+    List<AiReportCitation> extractCitations() {
         if (output == null) {
-            return AiReportResult.withoutCitations(summary);
+            return List.of();
         }
-
         Map<String, OpenAiSearchResult> searchResultsByFileId = output.stream()
                 .filter(item -> item.results() != null)
                 .flatMap(item -> item.results().stream())
@@ -69,7 +67,7 @@ record OpenAiResponse(
                         toCitation(annotation, searchResultsByFileId.get(annotation.fileId()))
                 ));
 
-        return new AiReportResult(summary, List.copyOf(citationsByFileId.values()));
+        return List.copyOf(citationsByFileId.values());
     }
 
     private AiReportCitation toCitation(OpenAiAnnotation annotation, OpenAiSearchResult searchResult) {

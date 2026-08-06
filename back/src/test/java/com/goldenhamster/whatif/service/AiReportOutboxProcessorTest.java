@@ -16,21 +16,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-class AiSummaryOutboxProcessorTest {
+class AiReportOutboxProcessorTest {
 
     @Mock
     private OutboxEventService outboxEventService;
 
     @Mock
-    private AiSummaryGenerateService aiSummaryGenerateService;
+    private AiReportGenerateService aiReportGenerateService;
 
-    private AiSummaryOutboxProcessor processor;
+    private AiReportOutboxProcessor processor;
 
     @BeforeEach
     void setUp() {
-        processor = new AiSummaryOutboxProcessor(
+        processor = new AiReportOutboxProcessor(
                 outboxEventService,
-                aiSummaryGenerateService,
+                aiReportGenerateService,
                 new ObjectMapper()
         );
     }
@@ -41,6 +41,6 @@ class AiSummaryOutboxProcessorTest {
 
         assertThat(processor.processNextEvent()).isFalse();
 
-        verifyNoInteractions(aiSummaryGenerateService);
+        verifyNoInteractions(aiReportGenerateService);
     }
 }

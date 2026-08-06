@@ -3,6 +3,7 @@ package com.goldenhamster.whatif.exception;
 import static net.logstash.logback.argument.StructuredArguments.kv;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +44,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleConflict(ConflictException exception) {
         logHandledException(HttpStatus.CONFLICT, exception);
         return errorResponse(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(AiReportClientException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAiReportClient(AiReportClientException exception) {
+        logHandledException(HttpStatus.BAD_GATEWAY, exception);
+        return errorResponse(HttpStatus.BAD_GATEWAY, exception.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

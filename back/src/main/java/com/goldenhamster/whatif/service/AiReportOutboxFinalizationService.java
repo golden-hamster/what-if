@@ -1,6 +1,6 @@
 package com.goldenhamster.whatif.service;
 
-import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.dto.ai.response.AiReportResponse;
 import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
@@ -9,62 +9,47 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class AiSummaryOutboxFinalizationService {
+public class AiReportOutboxFinalizationService {
 
     private final OutboxEventService outboxEventService;
-    private final AiSummaryStateService aiSummaryStateService;
+    private final AiReportStateService aiReportStateService;
 
     @Transactional
-    public AiSummaryGenerationResult complete(
+    public AiReportGenerationResult complete(
             Long outboxEventId,
             long fencingToken,
-            Long aiSummaryId,
-            String summary
-    ) {
-        return complete(
-                outboxEventId,
-                fencingToken,
-                aiSummaryId,
-                AiReportResult.withoutCitations(summary)
-        );
-    }
-
-    @Transactional
-    public AiSummaryGenerationResult complete(
-            Long outboxEventId,
-            long fencingToken,
-            Long aiSummaryId,
+            Long aiReportId,
             AiReportResult result
     ) {
         if (!outboxEventService.complete(outboxEventId, fencingToken)) {
-            return AiSummaryGenerationResult.discarded();
+            return AiReportGenerationResult.discarded();
         }
 
-        AiSummaryResponse response = aiSummaryStateService.completeGeneration(
-                aiSummaryId,
+        AiReportResponse response = aiReportStateService.completeGeneration(
+                aiReportId,
                 result,
                 LocalDateTime.now()
         );
-        return AiSummaryGenerationResult.applied(response);
+        return AiReportGenerationResult.applied(response);
     }
 
     @Transactional
-    public AiSummaryGenerationResult completeExisting(
+    public AiReportGenerationResult completeExisting(
             Long outboxEventId,
             long fencingToken,
-            AiSummaryResponse completedResponse
+            AiReportResponse completedResponse
     ) {
         if (!outboxEventService.complete(outboxEventId, fencingToken)) {
-            return AiSummaryGenerationResult.discarded();
+            return AiReportGenerationResult.discarded();
         }
-        return AiSummaryGenerationResult.applied(completedResponse);
+        return AiReportGenerationResult.applied(completedResponse);
     }
 
     @Transactional
-    public AiSummaryGenerationResult failOrRetry(
+    public AiReportGenerationResult failOrRetry(
             Long outboxEventId,
             long fencingToken,
-            Long aiSummaryId,
+            Long aiReportId,
             String failureReason,
             boolean retryable
     ) {
@@ -76,13 +61,13 @@ public class AiSummaryOutboxFinalizationService {
                 retryable
         );
         if (transition == OutboxFailureTransition.STALE) {
-            return AiSummaryGenerationResult.discarded();
+            return AiReportGenerationResult.discarded();
         }
 
-        AiSummaryResponse response = transition == OutboxFailureTransition.RETRY_SCHEDULED
-                ? aiSummaryStateService.markPendingForRetry(aiSummaryId)
-                : aiSummaryStateService.failGeneration(aiSummaryId, normalizedFailureReason);
-        return AiSummaryGenerationResult.applied(response);
+        AiReportResponse response = transition == OutboxFailureTransition.RETRY_SCHEDULED
+                ? aiReportStateService.markPendingForRetry(aiReportId)
+                : aiReportStateService.failGeneration(aiReportId, normalizedFailureReason);
+        return AiReportGenerationResult.applied(response);
     }
 
     private String normalizeFailureReason(String failureReason) {

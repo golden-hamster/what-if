@@ -4,7 +4,7 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.goldenhamster.whatif.dto.outbox.AiSummaryRequestedPayload;
+import com.goldenhamster.whatif.dto.outbox.AiReportRequestedPayload;
 import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
 import com.goldenhamster.whatif.entity.OutboxEventType;
 import lombok.extern.slf4j.Slf4j;
@@ -12,19 +12,19 @@ import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
-public class AiSummaryOutboxProcessor {
+public class AiReportOutboxProcessor {
 
     private final OutboxEventService outboxEventService;
-    private final AiSummaryGenerateService aiSummaryGenerateService;
+    private final AiReportGenerateService aiReportGenerateService;
     private final ObjectMapper objectMapper;
 
-    public AiSummaryOutboxProcessor(
+    public AiReportOutboxProcessor(
             OutboxEventService outboxEventService,
-            AiSummaryGenerateService aiSummaryGenerateService,
+            AiReportGenerateService aiReportGenerateService,
             ObjectMapper objectMapper
     ) {
         this.outboxEventService = outboxEventService;
-        this.aiSummaryGenerateService = aiSummaryGenerateService;
+        this.aiReportGenerateService = aiReportGenerateService;
         this.objectMapper = objectMapper;
     }
 
@@ -66,7 +66,7 @@ public class AiSummaryOutboxProcessor {
     }
 
     private void process(OutboxEventJob job) {
-        if (job.eventType() != OutboxEventType.AI_SUMMARY_REQUESTED) {
+        if (job.eventType() != OutboxEventType.AI_REPORT_REQUESTED) {
             outboxEventService.failOrRetry(
                     job.eventId(),
                     job.fencingToken(),
@@ -77,11 +77,11 @@ public class AiSummaryOutboxProcessor {
         }
 
         try {
-            AiSummaryRequestedPayload payload = objectMapper.readValue(
+            AiReportRequestedPayload payload = objectMapper.readValue(
                     job.payload(),
-                    AiSummaryRequestedPayload.class
+                    AiReportRequestedPayload.class
             );
-            aiSummaryGenerateService.generateSummaryFromOutbox(
+            aiReportGenerateService.generateSummaryFromOutbox(
                     job.eventId(),
                     job.fencingToken(),
                     payload.userId(),
