@@ -6,6 +6,7 @@ import {
   type AiSummaryStatus,
 } from '../api/simulationApi'
 import { ApiError } from '../api/httpClient'
+import { AiSummarySources } from './AiSummarySources'
 
 const AI_SUMMARY_REFETCH_INTERVAL_MS = 3000
 
@@ -83,6 +84,7 @@ export function AiSummaryPanel({
           <div className="ai-summary-content">
             <p>{summary.summary}</p>
             <span>{formatDateTime(summary.completedAt)}</span>
+            <AiSummarySources citations={summary.citations} />
           </div>
         )
       ) : null}
