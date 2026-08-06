@@ -15,10 +15,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.goldenhamster.whatif.config.OpenAiProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
+import com.goldenhamster.whatif.dto.ai.AiReportRetrievalContext;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -37,6 +41,7 @@ class OpenAiReportClientTest {
 
     private MockRestServiceServer server;
     private OpenAiReportClient client;
+    private RestClient restClient;
     private Logger clientLogger;
     private ListAppender<ILoggingEvent> logAppender;
 
@@ -47,13 +52,16 @@ class OpenAiReportClientTest {
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer test-openai-api-key")
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
         server = MockRestServiceServer.bindTo(builder).build();
+        restClient = builder.build();
         client = new OpenAiReportClient(
-                builder.build(),
+                restClient,
                 new OpenAiProperties(
                         "https://api.openai.com",
                         "test-openai-api-key",
                         "gpt-5-mini",
                         true,
+                        List.of(),
+                        8,
                         Duration.ofSeconds(1),
                         Duration.ofSeconds(1)
                 )
@@ -104,9 +112,10 @@ class OpenAiReportClientTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        String summary = client.generate(new AiReportPrompt("지시", "입력"));
+        AiReportResult result = client.generate(new AiReportPrompt("지시", "입력"));
 
-        assertThat(summary).isEqualTo("AI 리포트");
+        assertThat(result.summary()).isEqualTo("AI 리포트");
+        assertThat(result.citations()).isEmpty();
         assertThat(logAppender.list).hasSize(1);
         assertThat(structuredArguments(logAppender.list.get(0)))
                 .contains(
@@ -136,9 +145,9 @@ class OpenAiReportClientTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        String summary = client.generate(new AiReportPrompt("instructions", "input"));
+        AiReportResult result = client.generate(new AiReportPrompt("instructions", "input"));
 
-        assertThat(summary).isEqualTo("AI 리포트");
+        assertThat(result.summary()).isEqualTo("AI 리포트");
         assertThat(logAppender.list).hasSize(1);
         assertThat(structuredArguments(logAppender.list.get(0)))
                 .contains(
@@ -149,6 +158,77 @@ class OpenAiReportClientTest {
                         "reasoning_tokens=null",
                         "total_tokens=null"
                 );
+        server.verify();
+    }
+
+    @Test
+    void vector_store가_설정되면_시뮬레이션_기간으로_file_search를_요청한다() {
+        client = new OpenAiReportClient(
+                restClient,
+                new OpenAiProperties(
+                        "https://api.openai.com",
+                        "test-openai-api-key",
+                        "gpt-5-mini",
+                        true,
+                        List.of("vs_primary", "vs_secondary"),
+                        6,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(1)
+                )
+        );
+        server.expect(requestTo("https://api.openai.com/v1/responses"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {
+                          "model": "gpt-5-mini",
+                          "instructions": "지시",
+                          "input": "입력",
+                          "store": true,
+                          "tools": [{
+                            "type": "file_search",
+                            "vector_store_ids": ["vs_primary", "vs_secondary"],
+                            "max_num_results": 6,
+                            "filters": {
+                              "type": "or",
+                              "filters": [
+                                {
+                                  "type": "in",
+                                  "key": "document_type",
+                                  "value": ["guidance", "strategy", "original"]
+                                },
+                                {
+                                  "type": "and",
+                                  "filters": [
+                                    {"type": "eq", "key": "document_type", "value": "event"},
+                                    {"type": "eq", "key": "symbol", "value": "BTC"},
+                                    {"type": "gte", "key": "published_at", "value": 1609459200},
+                                    {"type": "lt", "key": "published_at", "value": 1609545600}
+                                  ]
+                                }
+                              ]
+                            }
+                          }],
+                          "tool_choice": "required",
+                          "include": ["file_search_call.results"]
+                        }
+                        """))
+                .andRespond(withSuccess("""
+                        {
+                          "output_text": "근거가 포함된 리포트"
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        AiReportResult result = client.generate(new AiReportPrompt(
+                "지시",
+                "입력",
+                new AiReportRetrievalContext(
+                        "BTC",
+                        LocalDateTime.of(2021, 1, 1, 12, 34),
+                        LocalDateTime.of(2021, 1, 2, 18, 0)
+                )
+        ));
+
+        assertThat(result.summary()).isEqualTo("근거가 포함된 리포트");
         server.verify();
     }
 

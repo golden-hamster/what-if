@@ -5,6 +5,7 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
 import com.goldenhamster.whatif.client.AiReportClient;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
@@ -64,7 +65,7 @@ public class AiSummaryGenerateService {
             );
         }
 
-        String summary;
+        AiReportResult reportResult;
         try {
             log.info(
                     "AI summary generation started",
@@ -74,7 +75,7 @@ public class AiSummaryGenerateService {
             );
             AiReportContext context = aiReportContextService.buildContext(simulationId);
             AiReportPrompt prompt = aiReportPromptBuilder.build(context);
-            summary = aiReportClient.generate(prompt);
+            reportResult = aiReportClient.generate(prompt);
         } catch (AiReportClientException exception) {
             log.warn(
                     "AI summary generation failed",
@@ -129,7 +130,7 @@ public class AiSummaryGenerateService {
                 outboxEventId,
                 fencingToken,
                 preparation.aiSummaryId(),
-                summary
+                reportResult
         );
         if (!result.isDiscarded()) {
             log.info(

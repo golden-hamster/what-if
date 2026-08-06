@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.client.AiReportClient;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.dto.auth.request.SignupRequest;
 import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.AiSummaryStatus;
@@ -810,7 +811,22 @@ class SimulationApiE2ETest {
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
         LocalDateTime completedAt = LocalDateTime.of(2021, 1, 1, 1, 0);
-        aiSummaryRepository.saveAndFlush(AiSummary.completed(simulation, "醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??", completedAt));
+        AiSummary aiSummary = AiSummary.completed(
+                simulation,
+                "醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??",
+                completedAt
+        );
+        aiSummary.addCitation(
+                "file_risk",
+                "risk-management.pdf",
+                "Understanding Trading Risk",
+                "CFTC",
+                "https://example.com/risk.pdf",
+                "original",
+                LocalDateTime.of(2021, 1, 1, 0, 0),
+                "en"
+        );
+        aiSummaryRepository.saveAndFlush(aiSummary);
 
         mockMvc.perform(get("/api/simulations/{simulationId}/ai-summary", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -822,7 +838,16 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.summary").value("醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??"))
                 .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
                 .andExpect(jsonPath("$.data.completedAt").value("2021-01-01T01:00:00"))
-                .andExpect(jsonPath("$.data.createdAt").exists());
+                .andExpect(jsonPath("$.data.createdAt").exists())
+                .andExpect(jsonPath("$.data.citations.length()").value(1))
+                .andExpect(jsonPath("$.data.citations[0].fileId").value("file_risk"))
+                .andExpect(jsonPath("$.data.citations[0].filename").value("risk-management.pdf"))
+                .andExpect(jsonPath("$.data.citations[0].title").value("Understanding Trading Risk"))
+                .andExpect(jsonPath("$.data.citations[0].publisher").value("CFTC"))
+                .andExpect(jsonPath("$.data.citations[0].sourceUrl").value("https://example.com/risk.pdf"))
+                .andExpect(jsonPath("$.data.citations[0].documentType").value("original"))
+                .andExpect(jsonPath("$.data.citations[0].publishedAt").value("2021-01-01T00:00:00"))
+                .andExpect(jsonPath("$.data.citations[0].language").value("en"));
     }
 
     @Test
@@ -843,7 +868,8 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.status").value(AiSummaryStatus.PENDING.name()))
                 .andExpect(jsonPath("$.data.summary").value(nullValue()))
                 .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
-                .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
+                .andExpect(jsonPath("$.data.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.citations.length()").value(0));
     }
 
     @Test
@@ -1102,11 +1128,11 @@ class SimulationApiE2ETest {
         private AiReportClientException exception;
 
         @Override
-        public String generate(AiReportPrompt prompt) {
+        public AiReportResult generate(AiReportPrompt prompt) {
             if (exception != null) {
                 throw exception;
             }
-            return nextSummary;
+            return AiReportResult.withoutCitations(nextSummary);
         }
 
         private void reset() {

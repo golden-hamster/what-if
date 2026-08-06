@@ -3,6 +3,7 @@ package com.goldenhamster.whatif.dto.ai.response;
 import com.goldenhamster.whatif.entity.AiSummary;
 import com.goldenhamster.whatif.entity.AiSummaryStatus;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record AiSummaryResponse(
         Long simulationId,
@@ -10,7 +11,8 @@ public record AiSummaryResponse(
         String summary,
         String failureReason,
         LocalDateTime completedAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        List<AiSummaryCitationResponse> citations
 ) {
 
     public static AiSummaryResponse from(AiSummary aiSummary) {
@@ -20,7 +22,10 @@ public record AiSummaryResponse(
                 aiSummary.getSummary(),
                 aiSummary.getFailureReason(),
                 aiSummary.getCompletedAt(),
-                aiSummary.getCreatedAt()
+                aiSummary.getCreatedAt(),
+                aiSummary.getCitations().stream()
+                        .map(AiSummaryCitationResponse::from)
+                        .toList()
         );
     }
 }

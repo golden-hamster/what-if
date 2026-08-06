@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.config.OpenAiProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
@@ -30,7 +31,7 @@ public class OpenAiReportClient implements AiReportClient {
     private final OpenAiProperties properties;
 
     @Override
-    public String generate(AiReportPrompt prompt) {
+    public AiReportResult generate(AiReportPrompt prompt) {
         validateConfiguration();
 
         try {
@@ -38,26 +39,41 @@ public class OpenAiReportClient implements AiReportClient {
             OpenAiResponse response = openAiRestClient.post()
                     .uri(RESPONSES_PATH)
                     .accept(MediaType.APPLICATION_JSON)
-                    .body(OpenAiRequest.of(
-                            properties.model(),
-                            prompt.instructions(),
-                            prompt.input(),
-                            properties.store()
-                    ))
+                    .body(buildRequest(prompt))
                     .retrieve()
                     .body(OpenAiResponse.class);
             long durationMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
             if (response == null) {
                 throw new AiReportClientException("OpenAI 응답이 비어 있습니다.");
             }
-            String outputText = response.extractOutputText();
-            logCompletedResponse(prompt, response, outputText, durationMillis);
-            return outputText;
+            AiReportResult result = response.extractResult();
+            logCompletedResponse(prompt, response, result.summary(), durationMillis);
+            return result;
         } catch (RestClientResponseException exception) {
             throw new AiReportClientException(buildResponseExceptionMessage(exception), exception);
         } catch (RestClientException exception) {
             throw new AiReportClientException(buildConnectionExceptionMessage(exception), exception);
         }
+    }
+
+    private OpenAiRequest buildRequest(AiReportPrompt prompt) {
+        if (properties.vectorStoreIds().isEmpty()) {
+            return OpenAiRequest.of(
+                    properties.model(),
+                    prompt.instructions(),
+                    prompt.input(),
+                    properties.store()
+            );
+        }
+        return OpenAiRequest.withFileSearch(
+                properties.model(),
+                prompt.instructions(),
+                prompt.input(),
+                properties.store(),
+                properties.vectorStoreIds(),
+                properties.fileSearchMaxResults(),
+                prompt.retrievalContext()
+        );
     }
 
     private void validateConfiguration() {

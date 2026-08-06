@@ -9,6 +9,7 @@ import com.goldenhamster.whatif.client.AiReportClient;
 import com.goldenhamster.whatif.config.AsyncConfig;
 import com.goldenhamster.whatif.config.OutboxProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.dto.outbox.AiSummaryRequestedPayload;
 import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
 import com.goldenhamster.whatif.entity.AiSummary;
@@ -339,7 +340,9 @@ class AiSummaryOutboxProcessorIntegrationTest {
             awaitLatch(releaseWorkerA);
             throw new AiReportClientException("이전 worker의 늦은 실패");
         });
-        AiSummaryOutboxProcessor workerB = createProcessor(prompt -> "재선점한 worker의 리포트");
+        AiSummaryOutboxProcessor workerB = createProcessor(
+                prompt -> AiReportResult.withoutCitations("재선점한 worker의 리포트")
+        );
 
         try {
             workerAExecutor.submit(workerA::processNextEvent);
@@ -398,12 +401,12 @@ class AiSummaryOutboxProcessorIntegrationTest {
         AiSummaryOutboxProcessor workerA = createProcessor(prompt -> {
             workerAStarted.countDown();
             awaitLatch(releaseWorkerA);
-            return "이전 worker의 리포트";
+            return AiReportResult.withoutCitations("이전 worker의 리포트");
         });
         AiSummaryOutboxProcessor workerB = createProcessor(prompt -> {
             workerBStarted.countDown();
             awaitLatch(releaseWorkerB);
-            return "재선점한 worker의 리포트";
+            return AiReportResult.withoutCitations("재선점한 worker의 리포트");
         });
 
         try {
@@ -723,7 +726,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
         private volatile boolean blocking;
 
         @Override
-        public String generate(AiReportPrompt prompt) {
+        public AiReportResult generate(AiReportPrompt prompt) {
             callCount.incrementAndGet();
             int activeCallCount = activeCalls.incrementAndGet();
             maxActiveCalls.accumulateAndGet(activeCallCount, Math::max);
@@ -733,7 +736,7 @@ class AiSummaryOutboxProcessorIntegrationTest {
                 if (exception != null) {
                     throw exception;
                 }
-                return nextSummary;
+                return AiReportResult.withoutCitations(nextSummary);
             } finally {
                 activeCalls.decrementAndGet();
             }
