@@ -23,6 +23,8 @@ openai:
   api-key: test-openai-api-key
   model: test-model
   store: true
+  vector-store-ids: []
+  file-search-max-results: 8
   connect-timeout: 1s
   read-timeout: 1s
 

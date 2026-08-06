@@ -26,6 +26,8 @@ openai:
   api-key: ${OPENAI_API_KEY:}
   model: ${OPENAI_MODEL:gpt-5-mini}
   store: ${OPENAI_STORE:true}
+  vector-store-ids: ${OPENAI_VECTOR_STORE_IDS:}
+  file-search-max-results: ${OPENAI_FILE_SEARCH_MAX_RESULTS:8}
   connect-timeout: ${OPENAI_CONNECT_TIMEOUT:10s}
   read-timeout: ${OPENAI_READ_TIMEOUT:120s}
 
