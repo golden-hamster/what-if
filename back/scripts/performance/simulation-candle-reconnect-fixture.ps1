@@ -76,7 +76,7 @@ TRUNCATE TABLE idempotency_keys;
 DELETE FROM outbox_events WHERE aggregate_type = 'SIMULATION' AND aggregate_id IN (
     SELECT s.id FROM simulations s JOIN users u ON u.id = s.user_id WHERE u.username LIKE '{PREFIX}-%'
 );
-DELETE FROM ai_summaries WHERE simulation_id IN (
+DELETE FROM ai_reports WHERE simulation_id IN (
     SELECT s.id FROM simulations s JOIN users u ON u.id = s.user_id WHERE u.username LIKE '{PREFIX}-%'
 );
 DELETE FROM simulation_stats WHERE simulation_id IN (

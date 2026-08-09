@@ -5,12 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.goldenhamster.whatif.dto.ai.AiReportCandleContext;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
+import com.goldenhamster.whatif.dto.ai.AiReportExecutionContext;
 import com.goldenhamster.whatif.dto.ai.AiReportMarketContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPositionContext;
 import com.goldenhamster.whatif.entity.Asset;
 import com.goldenhamster.whatif.entity.Candle;
 import com.goldenhamster.whatif.entity.Position;
+import com.goldenhamster.whatif.entity.PositionExecution;
+import com.goldenhamster.whatif.entity.PositionExecutionAction;
 import com.goldenhamster.whatif.entity.PositionSide;
+import com.goldenhamster.whatif.entity.Order;
+import com.goldenhamster.whatif.entity.OrderSide;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStats;
 import com.goldenhamster.whatif.entity.User;
@@ -19,6 +24,8 @@ import com.goldenhamster.whatif.exception.simulation.SimulationStatsNotFoundExce
 import com.goldenhamster.whatif.repository.AssetRepository;
 import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
+import com.goldenhamster.whatif.repository.PositionExecutionRepository;
+import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
@@ -58,6 +65,12 @@ class AiReportContextServiceIntegrationTest {
     private PositionRepository positionRepository;
 
     @Autowired
+    private PositionExecutionRepository positionExecutionRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
+    @Autowired
     private CandleRepository candleRepository;
 
     @Test
@@ -69,7 +82,9 @@ class AiReportContextServiceIntegrationTest {
         LocalDateTime end = openedAt.plusHours(1);
         Simulation simulation = saveClosedSimulation(user, asset, start, end);
         saveStats(simulation);
-        saveClosedPosition(user, asset, simulation, openedAt, openedAt.plusMinutes(30));
+        LocalDateTime closedAt = openedAt.plusMinutes(30);
+        Position position = saveClosedPosition(user, asset, simulation, openedAt, closedAt);
+        savePositionExecutions(user, asset, simulation, position, openedAt, closedAt);
         saveCandles(asset, "1m", openedAt.minusMinutes(30), 30, 1);
         saveCandles(asset, "5m", openedAt.minusMinutes(120), 24, 5);
         saveCandles(asset, "15m", openedAt.minusMinutes(240), 16, 15);
@@ -91,6 +106,11 @@ class AiReportContextServiceIntegrationTest {
         assertThat(context.positions()).hasSize(1);
         assertThat(context.positions().get(0).entryPrice()).isEqualByComparingTo("100.00000000");
         assertThat(context.positions().get(0).realizedPnl()).isEqualByComparingTo("100.00000000");
+        assertThat(context.positions().get(0).executions())
+                .extracting(AiReportExecutionContext::action)
+                .containsExactly(PositionExecutionAction.OPEN, PositionExecutionAction.CLOSE);
+        assertThat(context.positions().get(0).executions().get(1).realizedPnl())
+                .isEqualByComparingTo("100.00000000");
 
         Map<String, AiReportMarketContext> marketContextByTimeframe = context.positions().get(0)
                 .marketContexts()
@@ -233,7 +253,7 @@ class AiReportContextServiceIntegrationTest {
         ));
     }
 
-    private void saveClosedPosition(
+    private Position saveClosedPosition(
             User user,
             Asset asset,
             Simulation simulation,
@@ -252,7 +272,55 @@ class AiReportContextServiceIntegrationTest {
                 openedAt
         );
         position.closeBy(price("10.00000000"), price("110.00000000"), closedAt);
-        positionRepository.save(position);
+        return positionRepository.save(position);
+    }
+
+    private void savePositionExecutions(
+            User user,
+            Asset asset,
+            Simulation simulation,
+            Position position,
+            LocalDateTime openedAt,
+            LocalDateTime closedAt
+    ) {
+        Order openOrder = orderRepository.save(Order.marketExecuted(
+                user,
+                asset,
+                simulation,
+                OrderSide.BUY,
+                price("10.00000000"),
+                10,
+                price("100.00000000"),
+                price("100.00000000"),
+                openedAt
+        ));
+        Order closeOrder = orderRepository.save(Order.marketExecuted(
+                user,
+                asset,
+                simulation,
+                OrderSide.SELL,
+                price("10.00000000"),
+                10,
+                price("110.00000000"),
+                price("100.00000000"),
+                closedAt
+        ));
+        positionExecutionRepository.save(PositionExecution.create(
+                position,
+                openOrder,
+                PositionExecutionAction.OPEN,
+                price("10.00000000"),
+                price("100.00000000"),
+                null
+        ));
+        positionExecutionRepository.save(PositionExecution.create(
+                position,
+                closeOrder,
+                PositionExecutionAction.CLOSE,
+                price("10.00000000"),
+                price("100.00000000"),
+                price("100.00000000")
+        ));
     }
 
     private void saveCandles(Asset asset, String timeframe, LocalDateTime firstOpenTime, int count, long minutes) {

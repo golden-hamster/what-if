@@ -21,12 +21,14 @@ public record AiReportPositionContext(
         PositionStatus status,
         LocalDateTime openedAt,
         LocalDateTime closedAt,
+        List<AiReportExecutionContext> executions,
         List<AiReportMarketContext> marketContexts
 ) {
 
     public static AiReportPositionContext of(
             int tradeNumber,
             Position position,
+            List<AiReportExecutionContext> executions,
             List<AiReportMarketContext> marketContexts
     ) {
         return new AiReportPositionContext(
@@ -43,6 +45,7 @@ public record AiReportPositionContext(
                 position.getStatus(),
                 position.getOpenedAt(),
                 position.getClosedAt(),
+                executions,
                 marketContexts
         );
     }

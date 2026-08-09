@@ -11,6 +11,7 @@ record OpenAiRequest(
         String instructions,
         String input,
         @JsonProperty("store") boolean store,
+        TextConfiguration text,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FileSearchTool> tools,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonProperty("tool_choice") String toolChoice,
@@ -18,7 +19,7 @@ record OpenAiRequest(
 ) {
 
     static OpenAiRequest of(String model, String instructions, String input, boolean store) {
-        return new OpenAiRequest(model, instructions, input, store, List.of(), null, List.of());
+        return new OpenAiRequest(model, instructions, input, store, structuredText(), List.of(), null, List.of());
     }
 
     static OpenAiRequest withFileSearch(
@@ -35,6 +36,7 @@ record OpenAiRequest(
                 instructions,
                 input,
                 store,
+                structuredText(),
                 List.of(new FileSearchTool(
                         "file_search",
                         vectorStoreIds,
@@ -44,6 +46,21 @@ record OpenAiRequest(
                 "required",
                 List.of("file_search_call.results")
         );
+    }
+
+    private static TextConfiguration structuredText() {
+        return new TextConfiguration(new JsonSchemaFormat(
+                "json_schema",
+                "whatif_ai_report",
+                true,
+                AiReportJsonSchema.schema()
+        ));
+    }
+
+    record TextConfiguration(JsonSchemaFormat format) {
+    }
+
+    record JsonSchemaFormat(String type, String name, boolean strict, Object schema) {
     }
 
     private static AttributeFilter buildFilter(AiReportRetrievalContext context) {

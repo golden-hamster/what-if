@@ -6,6 +6,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -85,6 +87,11 @@ class OpenAiReportClientTest {
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-openai-api-key"))
                 .andExpect(header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.text.format.type", is("json_schema")))
+                .andExpect(jsonPath("$.text.format.name", is("whatif_ai_report")))
+                .andExpect(jsonPath("$.text.format.strict", is(true)))
+                .andExpect(jsonPath("$.text.format.schema.additionalProperties", is(false)))
+                .andExpect(jsonPath("$.text.format.schema.properties.tradeEvaluations.items.additionalProperties", is(false)))
                 .andExpect(content().json("""
                         {
                           "model": "gpt-5-mini",
@@ -97,7 +104,7 @@ class OpenAiReportClientTest {
                         {
                           "id": "resp_test",
                           "model": "gpt-5-mini-2025-08-07",
-                          "output_text": "AI 리포트",
+                          "output_text": "{\\\"overallHeadline\\\":\\\"한줄\\\",\\\"overallAssessment\\\":\\\"AI 리포트\\\",\\\"tradingPatternAnalysis\\\":\\\"패턴\\\",\\\"tradeEvaluations\\\":[]}",
                           "usage": {
                             "input_tokens": 29293,
                             "input_tokens_details": {
@@ -114,7 +121,7 @@ class OpenAiReportClientTest {
 
         AiReportResult result = client.generate(new AiReportPrompt("지시", "입력"));
 
-        assertThat(result.summary()).isEqualTo("AI 리포트");
+        assertThat(result.content().overallAssessment()).isEqualTo("AI 리포트");
         assertThat(result.citations()).isEmpty();
         assertThat(logAppender.list).hasSize(1);
         assertThat(structuredArguments(logAppender.list.get(0)))
@@ -128,8 +135,7 @@ class OpenAiReportClientTest {
                         "cached_tokens=1024",
                         "output_tokens=2048",
                         "reasoning_tokens=512",
-                        "total_tokens=31341",
-                        "response_chars=6"
+                        "total_tokens=31341"
                 )
                 .anyMatch(argument -> argument.startsWith("duration_ms="));
         server.verify();
@@ -141,13 +147,13 @@ class OpenAiReportClientTest {
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess("""
                         {
-                          "output_text": "AI 리포트"
+                          "output_text": "{\\\"overallHeadline\\\":\\\"한줄\\\",\\\"overallAssessment\\\":\\\"AI 리포트\\\",\\\"tradingPatternAnalysis\\\":\\\"패턴\\\",\\\"tradeEvaluations\\\":[]}"
                         }
                         """, MediaType.APPLICATION_JSON));
 
         AiReportResult result = client.generate(new AiReportPrompt("instructions", "input"));
 
-        assertThat(result.summary()).isEqualTo("AI 리포트");
+        assertThat(result.content().overallAssessment()).isEqualTo("AI 리포트");
         assertThat(logAppender.list).hasSize(1);
         assertThat(structuredArguments(logAppender.list.get(0)))
                 .contains(
@@ -214,7 +220,7 @@ class OpenAiReportClientTest {
                         """))
                 .andRespond(withSuccess("""
                         {
-                          "output_text": "근거가 포함된 리포트"
+                          "output_text": "{\\\"overallHeadline\\\":\\\"한줄\\\",\\\"overallAssessment\\\":\\\"근거가 포함된 리포트\\\",\\\"tradingPatternAnalysis\\\":\\\"패턴\\\",\\\"tradeEvaluations\\\":[]}"
                         }
                         """, MediaType.APPLICATION_JSON));
 
@@ -228,7 +234,7 @@ class OpenAiReportClientTest {
                 )
         ));
 
-        assertThat(result.summary()).isEqualTo("근거가 포함된 리포트");
+        assertThat(result.content().overallAssessment()).isEqualTo("근거가 포함된 리포트");
         server.verify();
     }
 

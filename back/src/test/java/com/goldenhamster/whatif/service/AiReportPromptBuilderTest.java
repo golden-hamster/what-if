@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.goldenhamster.whatif.dto.ai.AiReportCandleContext;
 import com.goldenhamster.whatif.dto.ai.AiReportContext;
+import com.goldenhamster.whatif.dto.ai.AiReportExecutionContext;
 import com.goldenhamster.whatif.dto.ai.AiReportMarketContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPositionContext;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
@@ -15,6 +16,9 @@ import com.goldenhamster.whatif.dto.ai.AiReportSimulationContext;
 import com.goldenhamster.whatif.dto.ai.AiReportStatsContext;
 import com.goldenhamster.whatif.entity.PositionSide;
 import com.goldenhamster.whatif.entity.PositionStatus;
+import com.goldenhamster.whatif.entity.OrderSide;
+import com.goldenhamster.whatif.entity.OrderType;
+import com.goldenhamster.whatif.entity.PositionExecutionAction;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -67,6 +71,8 @@ class AiReportPromptBuilderTest {
         JsonNode columns = root.path("candleColumns");
         JsonNode marketContext = root.path("positions").get(0)
                 .path("marketContexts").get(0);
+        JsonNode execution = root.path("positions").get(0)
+                .path("executions").get(0);
         JsonNode rows = marketContext.path("candleRows");
 
         assertThat(columns.toString()).isEqualTo(
@@ -74,14 +80,17 @@ class AiReportPromptBuilderTest {
                         + "\"lowPrice\",\"closePrice\",\"volume\",\"tradeAmount\"]"
         );
         assertThat(marketContext.has("candles")).isFalse();
+        assertThat(execution.path("action").asText()).isEqualTo("OPEN");
+        assertThat(execution.path("executedPrice").decimalValue()).isEqualByComparingTo("43779.24");
+        assertThat(execution.has("marketContexts")).isFalse();
         assertThat(rows.size()).isEqualTo(2);
         assertCandleRow(rows.get(0), firstCandle);
         assertCandleRow(rows.get(1), secondCandle);
         assertThat(countOccurrences(contextJson, "\"candleColumns\"")).isEqualTo(1);
         assertThat(countOccurrences(contextJson, "\"openPrice\"")).isEqualTo(1);
         assertThat(prompt.input())
-                .contains("candleRows의 각 행은 루트 candleColumns와 같은 순서로 대응한다.")
-                .contains("candleRows는 openTime 오름차순이며");
+                .contains("candleRows의 각 행은 루트 candleColumns와 같은 순서이며")
+                .contains("positions는 openedAt 오름차순이다");
     }
 
     @Test
@@ -120,52 +129,31 @@ class AiReportPromptBuilderTest {
     }
 
     @Test
-    void 리포트_구조와_대화형_마무리_금지를_명시한다() {
+    void 구조화_리포트와_거래별_평가_규칙을_명시한다() {
         AiReportPrompt prompt = promptBuilder.build(context(List.of()));
 
-        assertThat(prompt.instructions()).containsSubsequence(
-                "핵심 요약",
-                "거래 결과",
-                "손익 기여 분석",
-                "거래 패턴",
-                "시장 흐름과 진입 분석",
-                "리스크 관리 관찰",
-                "권장 고려사항",
-                "종합 결론"
-        );
         assertThat(prompt.instructions())
                 .contains(
-                        "사용자에게 질문하거나 후속 대화를 유도하지 않는다.",
-                        "추가 분석, 시각화, 재시뮬레이션 또는 다른 기능을 제안하지 않는다.",
-                        "realizedPnl이 0인 거래는 승리나 패배로 재분류하지 않는다.",
-                        "positionId는 내부 식별자이므로 본문에 출력하지 않는다.",
-                        "거래 N · 롱",
-                        "거래 N · 숏",
-                        "- 진입: YYYY-MM-DD HH:mm / 진입가 X",
-                        "- 종료: YYYY-MM-DD HH:mm / 종료가 X",
-                        "- 결과: 실현손익 (수익률)",
-                        "CLOSED의 exitPrice는 \"종료가\"",
-                        "LIQUIDATED인 경우만 \"강제 청산\"",
-                        "초과 성과나 방어적 결과로 단정하지 않는다.",
-                        "근거가 부족하면 항목 수를 억지로 채우지 않는다.",
-                        "손익에 영향을 준 거래가 없으면 그 사실만 한 항목으로 쓴다.",
-                        "Markdown 제목 기호, 표, 굵은 글씨, 코드 블록, 링크 문법을 사용하지 않는다."
+                        "반드시 지정된 JSON 스키마에 맞춰 한국어로 응답한다.",
+                        "tradeEvaluations에는 입력의 모든 tradeNumber를 정확히 한 번씩 포함한다.",
+                        "수익 여부만으로 좋고 나쁨을 판정하지 말고",
+                        "청산·종료 시점의 품질이나 보유 중 흐름을 추측하지 않는다.",
+                        "executions는 해당 position을 구성한 체결 순서와 규모의 보조 근거다.",
+                        "추가 진입·부분 청산·종료 당시의 시장 흐름을 추측하지 않는다.",
+                        "내부 데이터 사전이나 시스템 가이드는 분석에만 참고한다.",
+                        "정확한 공개 시각을 확인할 수 없는 당일 사건은 제외하고",
+                        "관련 사건이 없으면 marketEventTitle과 marketEventContext를 모두 null로 둔다."
                 );
         assertThat(prompt.instructions())
                 .contains(
-                        "검색 자료는 평가와 권장 고려사항의 근거를 보충할 뿐이며",
-                        "검색 결과만으로 사용자의 거래 전략·의도·심리 또는 차트 패턴을 판정하지 않는다.",
-                        "역사 이벤트는 시뮬레이션 기간에 공개된 검색 결과만 사용하고",
-                        "관련 근거가 없으면 검색 사실을 꾸며내지 않고",
-                        "본문의 첫 줄은 반드시 \"핵심 요약\"이어야 한다.",
-                        "검색 수행 여부, 검색 도구, 문서 제목, 파일명, 출처 ID, URL이나 링크를 본문에 언급하지 않는다.",
-                        "고정 임계값·비율·횟수나 X%·n봉 같은 자리표시자를 새로 만들지 않는다.",
-                        "tradeNumber 순서상 인접한 손실 거래에만 \"연속 손실\"이라고 표현한다.",
-                        "순손익에 대한 기여율을 계좌 자산에 대한 손실 비율처럼 표현하지 않는다."
+                        "내부 문서, 내부 지침, 시스템 가이드의 존재나 제목을 사용자에게 노출하지 않는다.",
+                        "referenceBasis는 실제 거래 관찰과 연결된 완전한 한국어 문장으로 작성하고 구두점, 인용 표시, 빈 문자열 같은 자리표시자를 쓰지 않는다.",
+                        "체결 가격의 차이는 설명할 수 있지만 추가 진입·부분 청산·종료 시점을 하락 구간, 반등, 추세, 저항, 모멘텀으로 표현하지 않는다.",
+                        "REDUCE는 해당 execution의 realizedPnl이 양수일 때만 부분 익절, 음수일 때만 부분 손절이라고 표현한다."
                 );
         assertThat(prompt.input())
-                .contains("해당 position.openedAt 전에 완전히 종료된 캔들이다.")
-                .contains("보유 중이나 종료 후의 시장 흐름으로 해석하지 않는다.");
+                .contains("포지션별 체결 내역과 진입 직전 시장 context")
+                .contains("tradeNumber는 응답과 실제 position을 연결하기 위한 사용자용 거래 번호다.");
         assertThat(prompt.retrievalContext().assetSymbol()).isEqualTo("BTC");
         assertThat(prompt.retrievalContext().startTime())
                 .isEqualTo(LocalDateTime.parse("2023-12-22T05:34:00"));
@@ -273,6 +261,7 @@ class AiReportPromptBuilderTest {
                 PositionStatus.CLOSED,
                 LocalDateTime.parse("2023-12-22T07:14:00"),
                 LocalDateTime.parse("2023-12-23T10:51:00"),
+                List.of(execution()),
                 List.of(new AiReportMarketContext("1m", candles))
         );
         return new AiReportContext(simulation, stats, List.of(position));
@@ -296,7 +285,22 @@ class AiReportPromptBuilderTest {
                 PositionStatus.CLOSED,
                 LocalDateTime.parse("2023-12-22T07:14:00"),
                 LocalDateTime.parse("2023-12-23T10:51:00"),
+                List.of(execution()),
                 marketContexts
+        );
+    }
+
+    private AiReportExecutionContext execution() {
+        return new AiReportExecutionContext(
+                PositionExecutionAction.OPEN,
+                OrderType.MARKET,
+                OrderSide.BUY,
+                new BigDecimal("0.45683750"),
+                new BigDecimal("43779.24000000"),
+                new BigDecimal("2000.00000000"),
+                10,
+                LocalDateTime.parse("2023-12-22T07:14:00"),
+                null
         );
     }
 

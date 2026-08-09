@@ -8,7 +8,7 @@ import {
 } from '../shared/api/simulationApi'
 import { ApiError } from '../shared/api/httpClient'
 import { useAuth } from '../shared/auth/useAuth'
-import { AiSummaryPanel } from '../shared/components/AiSummaryPanel'
+import { AiReportPanel } from '../shared/components/AiReportPanel'
 import { UserMenu } from '../shared/components/UserMenu'
 
 const usdFormatter = new Intl.NumberFormat('en-US', {
@@ -227,7 +227,7 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
       ) : null}
 
       {!isActive ? (
-        <AiSummaryPanel autoRefresh={false} simulationId={simulation.simulationId} variant="compact" />
+        <AiReportPanel autoRefresh={false} simulationId={simulation.simulationId} variant="compact" />
       ) : null}
     </article>
   )

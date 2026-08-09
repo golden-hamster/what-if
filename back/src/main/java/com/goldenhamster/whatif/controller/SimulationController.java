@@ -1,7 +1,8 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
-import com.goldenhamster.whatif.dto.ai.response.AiSummaryResponse;
+import com.goldenhamster.whatif.dto.ai.response.AiReportResponse;
+import com.goldenhamster.whatif.dto.ai.response.AiReportSourceContentResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlePageResponse;
@@ -15,7 +16,8 @@ import com.goldenhamster.whatif.dto.simulation.response.SimulationTradingRespons
 import com.goldenhamster.whatif.entity.IdempotencyOperation;
 import com.goldenhamster.whatif.idempotency.Idempotent;
 import com.goldenhamster.whatif.security.AuthUser;
-import com.goldenhamster.whatif.service.AiSummaryService;
+import com.goldenhamster.whatif.service.AiReportService;
+import com.goldenhamster.whatif.service.AiReportSourceService;
 import com.goldenhamster.whatif.service.SimulationService;
 import com.goldenhamster.whatif.service.SimulationStatsService;
 import jakarta.validation.Valid;
@@ -40,7 +42,8 @@ public class SimulationController {
 
     private final SimulationService simulationService;
     private final SimulationStatsService simulationStatsService;
-    private final AiSummaryService aiSummaryService;
+    private final AiReportService aiReportService;
+    private final AiReportSourceService aiReportSourceService;
 
     @GetMapping("/me/active")
     public ResponseEntity<ApiResponse<SimulationResponse>> getActiveSimulation(
@@ -94,12 +97,26 @@ public class SimulationController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
-    @GetMapping("/{simulationId}/ai-summary")
-    public ResponseEntity<ApiResponse<AiSummaryResponse>> getAiSummary(
+    @GetMapping("/{simulationId}/ai-report")
+    public ResponseEntity<ApiResponse<AiReportResponse>> getAiReport(
             @AuthenticationPrincipal AuthUser authUser,
             @PathVariable Long simulationId
     ) {
-        AiSummaryResponse response = aiSummaryService.getSummary(authUser.id(), simulationId);
+        AiReportResponse response = aiReportService.getReport(authUser.id(), simulationId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/{simulationId}/ai-report/citations/{fileId}/content")
+    public ResponseEntity<ApiResponse<AiReportSourceContentResponse>> getAiReportSourceContent(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId,
+            @PathVariable String fileId
+    ) {
+        AiReportSourceContentResponse response = aiReportSourceService.getContent(
+                authUser.id(),
+                simulationId,
+                fileId
+        );
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

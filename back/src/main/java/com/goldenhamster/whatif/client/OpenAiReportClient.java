@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.config.OpenAiProperties;
 import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
+import com.goldenhamster.whatif.dto.ai.AiReportContent;
 import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
 import java.nio.charset.StandardCharsets;
@@ -46,13 +47,23 @@ public class OpenAiReportClient implements AiReportClient {
             if (response == null) {
                 throw new AiReportClientException("OpenAI 응답이 비어 있습니다.");
             }
-            AiReportResult result = response.extractResult();
-            logCompletedResponse(prompt, response, result.summary(), durationMillis);
+            String outputText = response.extractOutputText();
+            AiReportContent content = parseContent(outputText);
+            AiReportResult result = new AiReportResult(content, response.extractCitations());
+            logCompletedResponse(prompt, response, outputText, durationMillis);
             return result;
         } catch (RestClientResponseException exception) {
             throw new AiReportClientException(buildResponseExceptionMessage(exception), exception);
         } catch (RestClientException exception) {
             throw new AiReportClientException(buildConnectionExceptionMessage(exception), exception);
+        }
+    }
+
+    private AiReportContent parseContent(String outputText) {
+        try {
+            return OBJECT_MAPPER.readValue(outputText, AiReportContent.class);
+        } catch (JsonProcessingException exception) {
+            throw new AiReportClientException("OpenAI의 구조화 리포트 응답을 읽을 수 없습니다.", exception);
         }
     }
 

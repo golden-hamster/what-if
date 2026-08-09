@@ -253,7 +253,7 @@ public class SimulationService {
         BigDecimal profitRate = calculateSimulationProfitRate(finalAsset, simulation.getInitialAsset());
         simulation.finish(finalAsset, profitRate, LocalDateTime.now());
         simulationStatsService.createStats(simulation);
-        outboxEventService.createAiSummaryRequested(userId, simulation.getId());
+        outboxEventService.createAiReportRequested(userId, simulation.getId());
         log.info(
                 "Simulation finished",
                 kv("user_id", userId),
