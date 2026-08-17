@@ -14,12 +14,11 @@ public class AsyncConfig {
 
     @Bean(name = AI_REPORT_TASK_EXECUTOR)
     public ThreadPoolTaskExecutor aiReportTaskExecutor(OutboxProperties outboxProperties) {
-        int workerConcurrency = outboxProperties.workerConcurrency();
+        int maxInFlight = outboxProperties.maxInFlight();
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(workerConcurrency);
-        executor.setMaxPoolSize(workerConcurrency);
-        // 이 큐에는 Outbox event가 아니라 애플리케이션 시작 시 생성하는 고정 Worker task만 들어갑니다.
-        executor.setQueueCapacity(workerConcurrency);
+        executor.setCorePoolSize(maxInFlight);
+        executor.setMaxPoolSize(maxInFlight);
+        executor.setQueueCapacity(maxInFlight);
         executor.setThreadNamePrefix(AI_REPORT_THREAD_NAME_PREFIX);
         executor.setPrestartAllCoreThreads(true);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());

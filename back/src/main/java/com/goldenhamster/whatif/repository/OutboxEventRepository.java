@@ -6,6 +6,7 @@ import com.goldenhamster.whatif.entity.OutboxEventType;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -30,31 +31,33 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     Optional<OutboxEvent> findByIdForUpdate(@Param("eventId") Long eventId);
 
     @Query(value = """
-            select *
-              from outbox_events
-             where status = :pendingStatus
-               and next_retry_at <= :now
-             order by next_retry_at asc, id asc
-             limit 1
+            select /*+ INDEX(e idx_outbox_events_status_next_retry_at) */ e.*
+              from outbox_events e
+             where e.status = :pendingStatus
+               and e.next_retry_at <= :now
+             order by e.next_retry_at asc, e.id asc
+             limit :limit
              for update skip locked
             """, nativeQuery = true)
-    Optional<OutboxEvent> findOnePendingEvent(
+    List<OutboxEvent> findPendingEvents(
             @Param("pendingStatus") String pendingStatus,
-            @Param("now") LocalDateTime now
+            @Param("now") LocalDateTime now,
+            @Param("limit") int limit
     );
 
     @Query(value = """
-            select *
-              from outbox_events
-             where status = :processingStatus
-               and processing_started_at <= :processingTimeoutThreshold
-             order by processing_started_at asc, id asc
-             limit 1
+            select /*+ INDEX(e idx_outbox_events_status_processing_started_at) */ e.*
+              from outbox_events e
+             where e.status = :processingStatus
+               and e.processing_started_at <= :processingTimeoutThreshold
+             order by e.processing_started_at asc, e.id asc
+             limit :limit
              for update skip locked
             """, nativeQuery = true)
-    Optional<OutboxEvent> findOneStaleProcessingEvent(
+    List<OutboxEvent> findStaleProcessingEvents(
             @Param("processingStatus") String processingStatus,
-            @Param("processingTimeoutThreshold") LocalDateTime processingTimeoutThreshold
+            @Param("processingTimeoutThreshold") LocalDateTime processingTimeoutThreshold,
+            @Param("limit") int limit
     );
 
     @Query("""
@@ -130,6 +133,22 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
             @Param("failedStatus") OutboxEventStatus failedStatus,
             @Param("failureReason") String failureReason,
             @Param("failedAt") LocalDateTime failedAt
+    );
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update OutboxEvent e
+               set e.status = :pendingStatus,
+                   e.processingStartedAt = null
+             where e.id = :eventId
+               and e.status = :processingStatus
+               and e.fencingToken = :fencingToken
+            """)
+    int releaseIfOwned(
+            @Param("eventId") Long eventId,
+            @Param("fencingToken") long fencingToken,
+            @Param("processingStatus") OutboxEventStatus processingStatus,
+            @Param("pendingStatus") OutboxEventStatus pendingStatus
     );
 
 }

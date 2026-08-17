@@ -6,6 +6,9 @@ import com.goldenhamster.whatif.entity.OutboxEvent;
 import com.goldenhamster.whatif.entity.OutboxEventStatus;
 import com.goldenhamster.whatif.entity.OutboxEventType;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,36 +51,48 @@ class OutboxEventRepositoryMySqlIntegrationTest {
     }
 
     @Test
-    void 여러_worker는_skip_locked로_서로_다른_event를_기다림_없이_선점한다() throws Exception {
-        repository.saveAndFlush(event(1L));
-        repository.saveAndFlush(event(2L));
+    void 여러_dispatcher는_skip_locked로_서로_다른_batch를_기다림_없이_선점한다() throws Exception {
+        for (long aggregateId = 1L; aggregateId <= 10L; aggregateId++) {
+            repository.save(event(aggregateId));
+        }
+        repository.flush();
         CountDownLatch firstRowLocked = new CountDownLatch(1);
         CountDownLatch releaseFirstTransaction = new CountDownLatch(1);
 
-        Future<Long> firstClaim = workers.submit(() -> inTransaction(() -> {
-            OutboxEvent event = findOneProcessableEvent();
+        Future<List<Long>> firstClaim = workers.submit(() -> inTransaction(() -> {
+            List<Long> eventIds = claimProcessableEvents(5);
             firstRowLocked.countDown();
             await(releaseFirstTransaction);
-            return event.getId();
+            return eventIds;
         }));
         assertThat(firstRowLocked.await(5, TimeUnit.SECONDS)).isTrue();
 
-        Future<Long> secondClaim = workers.submit(() -> inTransaction(
-                () -> findOneProcessableEvent().getId()
+        Future<List<Long>> secondClaim = workers.submit(() -> inTransaction(
+                () -> claimProcessableEvents(5)
         ));
-        Long secondEventId = secondClaim.get(2, TimeUnit.SECONDS);
+        List<Long> secondEventIds = secondClaim.get(2, TimeUnit.SECONDS);
 
         releaseFirstTransaction.countDown();
-        Long firstEventId = firstClaim.get(5, TimeUnit.SECONDS);
-        assertThat(secondEventId).isNotEqualTo(firstEventId);
+        List<Long> firstEventIds = firstClaim.get(5, TimeUnit.SECONDS);
+        Set<Long> allEventIds = new HashSet<>(firstEventIds);
+        allEventIds.addAll(secondEventIds);
+
+        assertThat(firstEventIds).hasSize(5);
+        assertThat(secondEventIds).hasSize(5);
+        assertThat(firstEventIds).doesNotContainAnyElementsOf(secondEventIds);
+        assertThat(allEventIds).hasSize(10);
     }
 
-    private OutboxEvent findOneProcessableEvent() {
+    private List<Long> claimProcessableEvents(int limit) {
         LocalDateTime now = LocalDateTime.now();
-        return repository.findOnePendingEvent(
+        List<OutboxEvent> events = repository.findPendingEvents(
                 OutboxEventStatus.PENDING.name(),
-                now
-        ).orElseThrow();
+                now,
+                limit
+        );
+        events.forEach(event -> event.claim(now));
+        repository.flush();
+        return events.stream().map(OutboxEvent::getId).toList();
     }
 
     private OutboxEvent event(Long aggregateId) {

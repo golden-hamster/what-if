@@ -12,6 +12,8 @@ import com.goldenhamster.whatif.entity.OutboxEventStatus;
 import com.goldenhamster.whatif.entity.OutboxEventType;
 import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,20 +52,32 @@ public class OutboxEventService {
     }
 
     @Transactional
-    public Optional<OutboxEventJob> claimOneProcessableEvent() {
+    public List<OutboxEventJob> claimProcessableEvents(int limit) {
+        if (limit < 1) {
+            return List.of();
+        }
+
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime processingTimeoutThreshold = now.minus(outboxProperties.processingTimeout());
-        Optional<OutboxEvent> event = outboxEventRepository.findOneStaleProcessingEvent(
+        List<OutboxEvent> processableEvents = new ArrayList<>(limit);
+        processableEvents.addAll(outboxEventRepository.findStaleProcessingEvents(
                 OutboxEventStatus.PROCESSING.name(),
-                processingTimeoutThreshold
-        );
-        if (event.isEmpty()) {
-            event = outboxEventRepository.findOnePendingEvent(
+                processingTimeoutThreshold,
+                limit
+        ));
+
+        int remaining = limit - processableEvents.size();
+        if (remaining > 0) {
+            processableEvents.addAll(outboxEventRepository.findPendingEvents(
                     OutboxEventStatus.PENDING.name(),
-                    now
-            );
+                    now,
+                    remaining
+            ));
         }
-        return event.map(processableEvent -> claim(processableEvent, now));
+
+        return processableEvents.stream()
+                .map(processableEvent -> claim(processableEvent, now))
+                .toList();
     }
 
     @Transactional
@@ -154,6 +168,27 @@ public class OutboxEventService {
         return OutboxFailureTransition.RETRY_SCHEDULED;
     }
 
+    @Transactional
+    public boolean releaseClaim(Long outboxEventId, long fencingToken) {
+        int updatedRowCount = outboxEventRepository.releaseIfOwned(
+                outboxEventId,
+                fencingToken,
+                OutboxEventStatus.PROCESSING,
+                OutboxEventStatus.PENDING
+        );
+        if (updatedRowCount == 0) {
+            logStaleTransition(outboxEventId, fencingToken, "RELEASE");
+            return false;
+        }
+        log.info(
+                "Outbox event claim released",
+                kv("event", "outbox_event_claim_released"),
+                kv("outbox_event_id", outboxEventId),
+                kv("fencing_token", fencingToken)
+        );
+        return true;
+    }
+
     private OutboxEventJob claim(OutboxEvent outboxEvent, LocalDateTime now) {
         if (outboxEvent.isProcessing()) {
             log.info(
@@ -166,7 +201,7 @@ public class OutboxEventService {
             );
         }
         outboxEvent.claim(now);
-        log.info(
+        log.debug(
                 "Outbox event claimed",
                 kv("event", "outbox_event_claimed"),
                 kv("outbox_event_id", outboxEvent.getId()),

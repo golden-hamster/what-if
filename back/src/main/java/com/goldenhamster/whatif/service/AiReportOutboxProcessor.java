@@ -28,33 +28,33 @@ public class AiReportOutboxProcessor {
         this.objectMapper = objectMapper;
     }
 
-    public boolean processNextEvent() {
-        return outboxEventService.claimOneProcessableEvent()
-                .map(this::execute)
-                .orElse(false);
-    }
-
-    private boolean execute(OutboxEventJob job) {
+    public void process(OutboxEventJob job) {
         try {
-            log.info(
+            log.debug(
                     "Outbox event execution started",
                     kv("event", "outbox_event_execution_started"),
                     kv("outbox_event_id", job.eventId()),
                     kv("event_type", job.eventType()),
                     kv("fencing_token", job.fencingToken())
             );
-            process(job);
+            processClaimedEvent(job);
         } catch (RuntimeException exception) {
             log.error(
-                    "Outbox event execution escaped error handling",
-                    kv("event", "outbox_event_execution_unhandled_failure"),
+                    "Outbox event execution failed unexpectedly",
+                    kv("event", "outbox_event_execution_failed"),
                     kv("outbox_event_id", job.eventId()),
                     kv("event_type", job.eventType()),
                     kv("fencing_token", job.fencingToken()),
                     exception
             );
+            outboxEventService.failOrRetry(
+                    job.eventId(),
+                    job.fencingToken(),
+                    exception.getMessage(),
+                    true
+            );
         } finally {
-            log.info(
+            log.debug(
                     "Outbox event execution finished",
                     kv("event", "outbox_event_execution_finished"),
                     kv("outbox_event_id", job.eventId()),
@@ -62,10 +62,9 @@ public class AiReportOutboxProcessor {
                     kv("fencing_token", job.fencingToken())
             );
         }
-        return true;
     }
 
-    private void process(OutboxEventJob job) {
+    private void processClaimedEvent(OutboxEventJob job) {
         if (job.eventType() != OutboxEventType.AI_REPORT_REQUESTED) {
             outboxEventService.failOrRetry(
                     job.eventId(),

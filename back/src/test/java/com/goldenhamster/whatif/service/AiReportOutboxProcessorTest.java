@@ -1,11 +1,12 @@
 package com.goldenhamster.whatif.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.Optional;
+import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
+import com.goldenhamster.whatif.entity.OutboxEventType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -36,11 +37,44 @@ class AiReportOutboxProcessorTest {
     }
 
     @Test
-    void 처리할_event가_없으면_false를_반환한다() {
-        when(outboxEventService.claimOneProcessableEvent()).thenReturn(Optional.empty());
+    void 잘못된_payload는_AI를_호출하지_않고_재시도_불가능한_실패로_처리한다() {
+        OutboxEventJob job = new OutboxEventJob(
+                1L,
+                OutboxEventType.AI_REPORT_REQUESTED,
+                "{",
+                2L
+        );
 
-        assertThat(processor.processNextEvent()).isFalse();
+        processor.process(job);
 
+        verify(outboxEventService).failOrRetry(
+                1L,
+                2L,
+                "Outbox event payload 역직렬화에 실패했습니다.",
+                false
+        );
         verifyNoInteractions(aiReportGenerateService);
+    }
+
+    @Test
+    void 예상하지_못한_처리_예외는_즉시_재시도_가능한_실패로_처리한다() {
+        OutboxEventJob job = new OutboxEventJob(
+                1L,
+                OutboxEventType.AI_REPORT_REQUESTED,
+                "{\"userId\":10,\"simulationId\":20}",
+                2L
+        );
+        doThrow(new IllegalStateException("unexpected failure"))
+                .when(aiReportGenerateService)
+                .generateSummaryFromOutbox(1L, 2L, 10L, 20L);
+
+        processor.process(job);
+
+        verify(outboxEventService).failOrRetry(
+                1L,
+                2L,
+                "unexpected failure",
+                true
+        );
     }
 }
