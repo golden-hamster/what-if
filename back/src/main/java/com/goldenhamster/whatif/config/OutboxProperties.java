@@ -5,8 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "outbox")
 public record OutboxProperties(
-        Integer workerConcurrency,
-        Duration pollingDelay,
+        Integer maxInFlight,
         Integer maxRetryCount,
         Duration retryDelay,
         Duration processingTimeout,
@@ -14,11 +13,8 @@ public record OutboxProperties(
 ) {
 
     public OutboxProperties {
-        if (workerConcurrency == null || workerConcurrency < 1) {
-            workerConcurrency = 3;
-        }
-        if (pollingDelay == null || pollingDelay.isNegative() || pollingDelay.isZero()) {
-            pollingDelay = Duration.ofSeconds(5);
+        if (maxInFlight == null || maxInFlight < 1) {
+            maxInFlight = 3;
         }
         if (maxRetryCount == null || maxRetryCount < 1) {
             maxRetryCount = 3;
