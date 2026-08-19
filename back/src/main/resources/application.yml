@@ -33,9 +33,9 @@ openai:
 
 outbox:
   worker-enabled: ${OUTBOX_WORKER_ENABLED:true}
-  polling-delay: ${OUTBOX_POLLING_DELAY:5s}
   max-in-flight: ${OUTBOX_MAX_IN_FLIGHT:${OUTBOX_WORKER_CONCURRENCY:3}}
   max-retry-count: ${OUTBOX_MAX_RETRY_COUNT:3}
   retry-delay: ${OUTBOX_RETRY_DELAY:5s}
   processing-timeout: ${OUTBOX_PROCESSING_TIMEOUT:5m}
+  recovery-polling-delay: ${OUTBOX_RECOVERY_POLLING_DELAY:1m}
   worker-shutdown-timeout: ${OUTBOX_WORKER_SHUTDOWN_TIMEOUT:130s}
