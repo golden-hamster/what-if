@@ -4,6 +4,17 @@ import { withIdempotencyKey } from './idempotency'
 export type SimulationAdvanceCount = 1 | 5 | 20 | 50 | 100
 export type SimulationStatus = 'ACTIVE' | 'CLOSED'
 export type AiReportStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
+export type AiReportGenerationState =
+  | 'QUEUED'
+  | 'GENERATING'
+  | 'RETRY_WAITING'
+  | 'COMPLETED'
+  | 'FAILED'
+export type AiReportRequestStatus =
+  | 'ACCEPTED'
+  | 'REJECTED_BUSY'
+  | 'ALREADY_PENDING'
+  | 'ALREADY_COMPLETED'
 export const simulationTimeframes = ['1m', '5m', '15m', '30m', '1h', '6h', '1d'] as const
 export type SimulationTimeframe = (typeof simulationTimeframes)[number]
 
@@ -143,6 +154,7 @@ export interface SimulationAdvanceResponse extends SimulationCandlesResponse {
 }
 
 export interface SimulationFinishResponse {
+  aiReportRequestStatus?: AiReportRequestStatus
   assetSymbol: string
   closedAt: string
   endTime: string
@@ -152,6 +164,11 @@ export interface SimulationFinishResponse {
   simulationId: number
   startTime: string
   status: SimulationStatus
+}
+
+export interface AiReportRequestResponse {
+  report: AiReportResponse | null
+  requestStatus: AiReportRequestStatus
 }
 
 export interface SimulationStatsSummaryResponse {
@@ -187,6 +204,7 @@ export interface AiReportResponse {
   completedAt: string | null
   createdAt: string
   failureReason: string | null
+  generationState: AiReportGenerationState
   overallAssessment: string | null
   overallHeadline: string | null
   schemaVersion: number | null
@@ -382,6 +400,17 @@ export async function createSimulation(): Promise<SimulationResponse> {
 
 export async function getAiReport(simulationId: number): Promise<AiReportResponse> {
   const response = await request<AiReportResponse>(`/api/simulations/${simulationId}/ai-report`)
+  return response.data
+}
+
+export async function requestAiReport(simulationId: number): Promise<AiReportRequestResponse> {
+  const response = await request<AiReportRequestResponse>(
+    `/api/simulations/${simulationId}/ai-report`,
+    {
+      headers: withIdempotencyKey(),
+      method: 'POST',
+    },
+  )
   return response.data
 }
 

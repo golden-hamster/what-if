@@ -909,7 +909,11 @@ function SimulationResultPanel({ positionHistory, result }: SimulationResultPane
         </div>
       </dl>
 
-      <AiReportPanel positionHistory={positionHistory} simulationId={result.simulationId} />
+      <AiReportPanel
+        initialRequestStatus={result.aiReportRequestStatus}
+        positionHistory={positionHistory}
+        simulationId={result.simulationId}
+      />
     </section>
   )
 }

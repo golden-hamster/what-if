@@ -227,7 +227,7 @@ function SimulationHistoryCard({ simulation }: SimulationHistoryCardProps) {
       ) : null}
 
       {!isActive ? (
-        <AiReportPanel autoRefresh={false} simulationId={simulation.simulationId} variant="compact" />
+        <AiReportPanel simulationId={simulation.simulationId} variant="compact" />
       ) : null}
     </article>
   )
