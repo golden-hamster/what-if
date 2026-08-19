@@ -33,7 +33,7 @@ public class OutboxEventService {
     private final ObjectMapper objectMapper;
 
     @Transactional
-    public void createAiReportRequested(Long userId, Long simulationId) {
+    public Long createAiReportRequested(Long userId, Long simulationId) {
         OutboxEvent outboxEvent = outboxEventRepository.save(OutboxEvent.create(
                 OutboxEventType.AI_REPORT_REQUESTED,
                 AGGREGATE_TYPE_SIMULATION,
@@ -49,6 +49,42 @@ public class OutboxEventService {
                 kv("aggregate_type", outboxEvent.getAggregateType()),
                 kv("aggregate_id", outboxEvent.getAggregateId())
         );
+        return outboxEvent.getId();
+    }
+
+    @Transactional
+    public Long restartAiReportRequested(Long userId, Long simulationId) {
+        OutboxEvent outboxEvent = outboxEventRepository
+                .findByEventTypeAndAggregateTypeAndAggregateId(
+                        OutboxEventType.AI_REPORT_REQUESTED,
+                        AGGREGATE_TYPE_SIMULATION,
+                        simulationId
+                )
+                .orElseGet(() -> OutboxEvent.create(
+                        OutboxEventType.AI_REPORT_REQUESTED,
+                        AGGREGATE_TYPE_SIMULATION,
+                        simulationId,
+                        writePayload(AiReportRequestedPayload.of(userId, simulationId)),
+                        LocalDateTime.now()
+                ));
+        outboxEvent.restart(LocalDateTime.now());
+        OutboxEvent saved = outboxEventRepository.save(outboxEvent);
+        log.info(
+                "AI report Outbox event restarted",
+                kv("event", "outbox_event_restarted"),
+                kv("outbox_event_id", saved.getId()),
+                kv("aggregate_id", simulationId)
+        );
+        return saved.getId();
+    }
+
+    @Transactional
+    public Optional<OutboxEventJob> claimPendingEvent(Long outboxEventId) {
+        LocalDateTime now = LocalDateTime.now();
+        return outboxEventRepository.findByIdForUpdate(outboxEventId)
+                .filter(OutboxEvent::isPending)
+                .filter(event -> !event.getNextRetryAt().isAfter(now))
+                .map(event -> claim(event, now));
     }
 
     @Transactional
@@ -78,6 +114,17 @@ public class OutboxEventService {
         return processableEvents.stream()
                 .map(processableEvent -> claim(processableEvent, now))
                 .toList();
+    }
+
+    public boolean hasProcessableEvents() {
+        LocalDateTime now = LocalDateTime.now();
+        return outboxEventRepository.existsByStatusAndNextRetryAtLessThanEqual(
+                OutboxEventStatus.PENDING,
+                now
+        ) || outboxEventRepository.existsByStatusAndProcessingStartedAtLessThanEqual(
+                OutboxEventStatus.PROCESSING,
+                now.minus(outboxProperties.processingTimeout())
+        );
     }
 
     @Transactional

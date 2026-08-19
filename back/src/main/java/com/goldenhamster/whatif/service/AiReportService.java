@@ -3,12 +3,15 @@ package com.goldenhamster.whatif.service;
 import com.goldenhamster.whatif.dto.ai.response.AiReportResponse;
 import com.goldenhamster.whatif.entity.AiReport;
 import com.goldenhamster.whatif.entity.AiReportCitation;
+import com.goldenhamster.whatif.entity.OutboxEvent;
+import com.goldenhamster.whatif.entity.OutboxEventType;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.exception.ai.AiReportNotFoundException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.NotFoundException;
 import com.goldenhamster.whatif.repository.AiReportRepository;
+import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -20,11 +23,25 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AiReportService {
 
+    private static final String AGGREGATE_TYPE_SIMULATION = "SIMULATION";
+
     private final SimulationRepository simulationRepository;
     private final AiReportRepository aiReportRepository;
+    private final OutboxEventRepository outboxEventRepository;
 
     public AiReportResponse getReport(Long userId, Long simulationId) {
-        return AiReportResponse.from(getAuthorizedReport(userId, simulationId));
+        AiReport aiReport = getAuthorizedReport(userId, simulationId);
+        if (!aiReport.isPending()) {
+            return AiReportResponse.from(aiReport);
+        }
+        OutboxEvent outboxEvent = outboxEventRepository
+                .findByEventTypeAndAggregateTypeAndAggregateId(
+                        OutboxEventType.AI_REPORT_REQUESTED,
+                        AGGREGATE_TYPE_SIMULATION,
+                        simulationId
+                )
+                .orElse(null);
+        return AiReportResponse.from(aiReport, outboxEvent);
     }
 
     public AiReportSourceTarget getSourceTarget(Long userId, Long simulationId, String fileId) {

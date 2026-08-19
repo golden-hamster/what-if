@@ -9,6 +9,7 @@ import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.exception.BadRequestException;
 import com.goldenhamster.whatif.exception.ForbiddenException;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
+import com.goldenhamster.whatif.exception.ai.AiReportNotFoundException;
 import com.goldenhamster.whatif.exception.ai.AiReportPromptBuildException;
 import com.goldenhamster.whatif.exception.simulation.SimulationNotFoundException;
 import com.goldenhamster.whatif.exception.simulation.SimulationStatsNotFoundException;
@@ -158,7 +159,10 @@ public class AiReportGenerateService {
                     userId,
                     simulationId
             );
-        } catch (BadRequestException | ForbiddenException | SimulationNotFoundException exception) {
+        } catch (BadRequestException
+                 | ForbiddenException
+                 | SimulationNotFoundException
+                 | AiReportNotFoundException exception) {
             outboxEventService.failOrRetry(
                     outboxEventId,
                     fencingToken,

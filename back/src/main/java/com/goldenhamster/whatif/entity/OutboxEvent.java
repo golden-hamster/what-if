@@ -91,6 +91,19 @@ public class OutboxEvent extends BaseEntity {
         this.failureReason = null;
     }
 
+    public void restart(LocalDateTime nextRetryAt) {
+        this.status = OutboxEventStatus.PENDING;
+        this.retryCount = 0;
+        this.nextRetryAt = Objects.requireNonNull(nextRetryAt);
+        this.processingStartedAt = null;
+        this.processedAt = null;
+        this.failureReason = null;
+    }
+
+    public boolean isPending() {
+        return status == OutboxEventStatus.PENDING;
+    }
+
     public boolean isProcessing() {
         return status == OutboxEventStatus.PROCESSING;
     }

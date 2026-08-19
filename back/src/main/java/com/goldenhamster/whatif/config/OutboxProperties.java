@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "outbox")
 public record OutboxProperties(
+        Boolean workerEnabled,
         Integer maxInFlight,
         Integer maxRetryCount,
         Duration retryDelay,
@@ -13,6 +14,9 @@ public record OutboxProperties(
 ) {
 
     public OutboxProperties {
+        if (workerEnabled == null) {
+            workerEnabled = true;
+        }
         if (maxInFlight == null || maxInFlight < 1) {
             maxInFlight = 3;
         }

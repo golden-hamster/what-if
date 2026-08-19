@@ -7,6 +7,7 @@ public enum IdempotencyOperation {
     CLOSE_ALL_POSITION,
     ADVANCE_SIMULATION,
     FINISH_SIMULATION,
+    CREATE_AI_REPORT,
     CREATE_SIMULATION
 }
 

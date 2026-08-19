@@ -53,7 +53,7 @@ public class AiReportStateService {
 
         return aiReportRepository.findBySimulationId(simulationId)
                 .map(this::prepareExistingSummary)
-                .orElseGet(() -> createPendingSummary(simulation));
+                .orElseThrow(AiReportNotFoundException::new);
     }
 
     @Transactional
@@ -114,11 +114,6 @@ public class AiReportStateService {
         }
 
         aiReport.startGeneration();
-        return AiReportGenerationPreparation.pending(aiReport.getId());
-    }
-
-    private AiReportGenerationPreparation createPendingSummary(Simulation simulation) {
-        AiReport aiReport = aiReportRepository.saveAndFlush(AiReport.pending(simulation));
         return AiReportGenerationPreparation.pending(aiReport.getId());
     }
 

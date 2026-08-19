@@ -1,5 +1,6 @@
 package com.goldenhamster.whatif.dto.simulation.response;
 
+import com.goldenhamster.whatif.dto.ai.AiReportRequestStatus;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.SimulationStatus;
 import java.math.BigDecimal;
@@ -14,10 +15,14 @@ public record SimulationFinishResponse(
         BigDecimal initialAsset,
         BigDecimal finalAsset,
         BigDecimal profitRate,
-        LocalDateTime closedAt
+        LocalDateTime closedAt,
+        AiReportRequestStatus aiReportRequestStatus
 ) {
 
-    public static SimulationFinishResponse from(Simulation simulation) {
+    public static SimulationFinishResponse of(
+            Simulation simulation,
+            AiReportRequestStatus aiReportRequestStatus
+    ) {
         return new SimulationFinishResponse(
                 simulation.getId(),
                 simulation.getAsset().getSymbol(),
@@ -27,7 +32,8 @@ public record SimulationFinishResponse(
                 simulation.getInitialAsset(),
                 simulation.getFinalAsset(),
                 simulation.getProfitRate(),
-                simulation.getClosedAt()
+                simulation.getClosedAt(),
+                aiReportRequestStatus
         );
     }
 }
