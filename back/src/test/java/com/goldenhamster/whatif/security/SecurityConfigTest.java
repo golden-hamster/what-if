@@ -2,7 +2,9 @@ package com.goldenhamster.whatif.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.goldenhamster.whatif.support.TestTags;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.cors.CorsConfiguration;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Tag(TestTags.UNIT)
 class SecurityConfigTest {
 
     @Test

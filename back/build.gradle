@@ -46,3 +46,27 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+tasks.register('fastTest', Test) {
+	group = 'verification'
+	description = 'Runs unit tests only.'
+	useJUnitPlatform {
+		includeTags 'unit'
+	}
+}
+
+tasks.register('integrationTest', Test) {
+	group = 'verification'
+	description = 'Runs Spring and H2 integration tests only.'
+	useJUnitPlatform {
+		includeTags 'integration'
+	}
+}
+
+tasks.register('e2eTest', Test) {
+	group = 'verification'
+	description = 'Runs API E2E and MySQL Testcontainers tests only.'
+	useJUnitPlatform {
+		includeTags 'e2e'
+	}
+}

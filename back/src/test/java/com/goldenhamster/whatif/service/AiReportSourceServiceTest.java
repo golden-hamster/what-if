@@ -5,6 +5,8 @@ import static org.mockito.BDDMockito.given;
 
 import com.goldenhamster.whatif.client.OpenAiSourceFileClient;
 import com.goldenhamster.whatif.dto.ai.response.AiReportSourceContentResponse;
+import com.goldenhamster.whatif.support.TestTags;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Tag(TestTags.UNIT)
 class AiReportSourceServiceTest {
 
     @Mock

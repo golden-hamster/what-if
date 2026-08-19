@@ -28,6 +28,7 @@ import com.goldenhamster.whatif.repository.CandleRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import com.goldenhamster.whatif.support.TestTags;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -35,6 +36,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -49,6 +51,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Tag(TestTags.E2E)
 @Transactional
 @AutoConfigureMockMvc
 @SpringBootTest
@@ -155,6 +158,17 @@ class SimulationApiE2ETest {
     @Test
     void token이_없으면_ai_report를_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/simulations/{simulationId}/ai-report", 1L)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void token이_없으면_ai_report를_요청할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/simulations/{simulationId}/ai-report", 1L)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401))
@@ -484,6 +498,7 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.data.finalAsset").value(100000.00000000))
                 .andExpect(jsonPath("$.data.profitRate").value(0.0000))
                 .andExpect(jsonPath("$.data.closedAt").isString())
+                .andExpect(jsonPath("$.data.aiReportRequestStatus").value("ACCEPTED"))
                 .andExpect(jsonPath("$.data.currentTime").doesNotExist());
     }
 
@@ -813,7 +828,7 @@ class SimulationApiE2ETest {
         LocalDateTime completedAt = LocalDateTime.of(2021, 1, 1, 1, 0);
         AiReport aiReport = com.goldenhamster.whatif.support.AiReportTestData.completedReport(
                 simulation,
-                "醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??",
+                "좋은 진입과 빠른 청산이 돋보였습니다.",
                 completedAt
         );
         aiReport.addCitation(
@@ -835,10 +850,11 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiReportStatus.COMPLETED.name()))
+                .andExpect(jsonPath("$.data.generationState").value("COMPLETED"))
                 .andExpect(jsonPath("$.data.schemaVersion").value(1))
-                .andExpect(jsonPath("$.data.overallHeadline").value("醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??"))
-                .andExpect(jsonPath("$.data.overallAssessment").value("醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??"))
-                .andExpect(jsonPath("$.data.tradingPatternAnalysis").value("醫뗭? 吏꾩엯怨?鍮좊Ⅸ 泥?궛???뗫낫??듬땲??"))
+                .andExpect(jsonPath("$.data.overallHeadline").value("좋은 진입과 빠른 청산이 돋보였습니다."))
+                .andExpect(jsonPath("$.data.overallAssessment").value("좋은 진입과 빠른 청산이 돋보였습니다."))
+                .andExpect(jsonPath("$.data.tradingPatternAnalysis").value("좋은 진입과 빠른 청산이 돋보였습니다."))
                 .andExpect(jsonPath("$.data.tradeEvaluations.length()").value(0))
                 .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
                 .andExpect(jsonPath("$.data.completedAt").value("2021-01-01T01:00:00"))
@@ -870,6 +886,7 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiReportStatus.PENDING.name()))
+                .andExpect(jsonPath("$.data.generationState").value("QUEUED"))
                 .andExpect(jsonPath("$.data.overallAssessment").value(nullValue()))
                 .andExpect(jsonPath("$.data.failureReason").value(nullValue()))
                 .andExpect(jsonPath("$.data.completedAt").value(nullValue()))
@@ -883,7 +900,7 @@ class SimulationApiE2ETest {
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
         Long simulationId = createSimulationAndExtractId(token);
         Simulation simulation = closeSimulation(simulationId);
-        aiReportRepository.saveAndFlush(AiReport.failed(simulation, "AI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎."));
+        aiReportRepository.saveAndFlush(AiReport.failed(simulation, "AI 리포트 생성 요청에 실패했습니다."));
 
         mockMvc.perform(get("/api/simulations/{simulationId}/ai-report", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -892,8 +909,9 @@ class SimulationApiE2ETest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.simulationId").value(simulationId))
                 .andExpect(jsonPath("$.data.status").value(AiReportStatus.FAILED.name()))
+                .andExpect(jsonPath("$.data.generationState").value("FAILED"))
                 .andExpect(jsonPath("$.data.overallAssessment").value(nullValue()))
-                .andExpect(jsonPath("$.data.failureReason").value("AI 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎."))
+                .andExpect(jsonPath("$.data.failureReason").value("AI 리포트 생성 요청에 실패했습니다."))
                 .andExpect(jsonPath("$.data.completedAt").value(nullValue()));
     }
 
@@ -922,7 +940,7 @@ class SimulationApiE2ETest {
         Simulation simulation = closeSimulation(simulationId);
         aiReportRepository.saveAndFlush(com.goldenhamster.whatif.support.AiReportTestData.completedReport(
                 simulation,
-                "?뚯쑀?먮쭔 蹂????덈뒗 由ы룷?몄엯?덈떎.",
+                "소유자만 볼 수 있는 리포트입니다.",
                 LocalDateTime.of(2021, 1, 1, 1, 0)
         ));
 
@@ -935,7 +953,7 @@ class SimulationApiE2ETest {
     }
 
     @Test
-    void ai_report_직접_생성_endpoint는_노출하지_않는다() throws Exception {
+    void 종료된_simulation의_ai_report를_직접_접수하고_중복_요청은_기존_PENDING을_반환한다() throws Exception {
         String token = signupAndExtractToken(uniqueUsername(), "password123!", "이삭");
         Asset asset = assetRepository.save(Asset.create("BTC", "Bitcoin"));
         saveCandle(asset, LocalDateTime.of(2021, 1, 1, 0, 0));
@@ -943,12 +961,24 @@ class SimulationApiE2ETest {
         Simulation simulation = closeSimulation(simulationId);
         saveStats(simulation);
 
-        mockMvc.perform(post("/api/simulations/{simulationId}/ai-report/generate", simulationId)
+        mockMvc.perform(post("/api/simulations/{simulationId}/ai-report", simulationId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
                         .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.requestStatus").value("ACCEPTED"))
+                .andExpect(jsonPath("$.data.report.simulationId").value(simulationId))
+                .andExpect(jsonPath("$.data.report.status").value("PENDING"));
 
-        assertThat(aiReportRepository.findBySimulationId(simulationId)).isEmpty();
+        mockMvc.perform(post("/api/simulations/{simulationId}/ai-report", simulationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey())
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requestStatus").value("ALREADY_PENDING"))
+                .andExpect(jsonPath("$.data.report.status").value("PENDING"));
+
+        assertThat(aiReportRepository.findBySimulationId(simulationId)).isPresent();
     }
 
     private String signupAndExtractToken(String username, String password, String nickname) throws Exception {

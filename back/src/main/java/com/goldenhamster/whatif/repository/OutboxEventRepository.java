@@ -25,6 +25,16 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
             Long aggregateId
     );
 
+    boolean existsByStatusAndNextRetryAtLessThanEqual(
+            OutboxEventStatus status,
+            LocalDateTime now
+    );
+
+    boolean existsByStatusAndProcessingStartedAtLessThanEqual(
+            OutboxEventStatus status,
+            LocalDateTime processingTimeoutThreshold
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = LOCK_TIMEOUT_MILLIS))
     @Query("select e from OutboxEvent e where e.id = :eventId")

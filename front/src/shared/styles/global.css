@@ -737,6 +737,22 @@ h2 {
   font-weight: 800;
 }
 
+.ai-report-request-button {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #fcd535;
+  border-radius: 6px;
+  color: #181a20;
+  background: #fcd535;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ai-report-request-button:not(:disabled):hover {
+  background: #f0b90b;
+}
+
 .ai-report-content {
   display: grid;
   gap: 8px;

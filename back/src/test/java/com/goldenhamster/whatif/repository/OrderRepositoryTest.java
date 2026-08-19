@@ -7,20 +7,21 @@ import com.goldenhamster.whatif.entity.Order;
 import com.goldenhamster.whatif.entity.OrderSide;
 import com.goldenhamster.whatif.entity.Simulation;
 import com.goldenhamster.whatif.entity.User;
+import com.goldenhamster.whatif.support.TestTags;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.transaction.annotation.Transactional;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-@Transactional
-@SpringBootTest
+@DataJpaTest
+@Tag(TestTags.INTEGRATION)
 class OrderRepositoryTest {
 
     @Autowired

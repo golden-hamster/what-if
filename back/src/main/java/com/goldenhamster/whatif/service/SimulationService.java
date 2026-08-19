@@ -2,6 +2,7 @@ package com.goldenhamster.whatif.service;
 
 import static net.logstash.logback.argument.StructuredArguments.kv;
 
+import com.goldenhamster.whatif.dto.ai.response.AiReportRequestResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationAdvanceResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlePageResponse;
 import com.goldenhamster.whatif.dto.simulation.response.SimulationCandlesResponse;
@@ -98,7 +99,7 @@ public class SimulationService {
     private final CandleQueryService candleQueryService;
     private final OrderService orderService;
     private final SimulationStatsService simulationStatsService;
-    private final OutboxEventService outboxEventService;
+    private final AiReportRequestService aiReportRequestService;
 
     public SimulationResponse getActiveSimulationByUserId(Long userId) {
         Simulation simulation = findActiveSimulationByUserId(userId);
@@ -253,7 +254,7 @@ public class SimulationService {
         BigDecimal profitRate = calculateSimulationProfitRate(finalAsset, simulation.getInitialAsset());
         simulation.finish(finalAsset, profitRate, LocalDateTime.now());
         simulationStatsService.createStats(simulation);
-        outboxEventService.createAiReportRequested(userId, simulation.getId());
+        AiReportRequestResponse aiReportRequest = aiReportRequestService.request(userId, simulation);
         log.info(
                 "Simulation finished",
                 kv("user_id", userId),
@@ -262,7 +263,7 @@ public class SimulationService {
                 kv("ended_at", simulation.getEndTime())
         );
 
-        return SimulationFinishResponse.from(simulation);
+        return SimulationFinishResponse.of(simulation, aiReportRequest.requestStatus());
     }
 
     @Transactional

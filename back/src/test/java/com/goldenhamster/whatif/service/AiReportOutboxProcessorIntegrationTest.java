@@ -29,6 +29,7 @@ import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import jakarta.persistence.EntityManager;
+import com.goldenhamster.whatif.support.TestTags;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -41,6 +42,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -57,10 +59,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-@SpringBootTest(properties = {
-        "outbox.max-in-flight=3",
-        "outbox.claim-batch-size=3"
-})
+@SpringBootTest(properties = "outbox.max-in-flight=3")
+@Tag(TestTags.INTEGRATION)
 class AiReportOutboxProcessorIntegrationTest {
 
     private static final String AGGREGATE_TYPE_SIMULATION = "SIMULATION";
@@ -138,11 +138,12 @@ class AiReportOutboxProcessorIntegrationTest {
     }
 
     @Test
-    void outbox_event를_처리하면_ai_report를_생성하고_event를_COMPLETED로_변경한다() throws InterruptedException {
+    void outbox_event를_처리하면_PENDING_ai_report와_event를_COMPLETED로_변경한다() throws InterruptedException {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        savePendingAiReport(simulation);
         outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         fakeAiReportClient.nextSummary = "Outbox로 생성된 AI 리포트";
 
@@ -165,6 +166,7 @@ class AiReportOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        savePendingAiReport(simulation);
         outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         fakeAiReportClient.exception = new AiReportClientException("OpenAI 연결에 실패했습니다.");
 
@@ -200,6 +202,7 @@ class AiReportOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        savePendingAiReport(simulation);
         outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         fakeAiReportClient.exception = new AiReportClientException("계속되는 OpenAI 연결 실패");
 
@@ -336,6 +339,7 @@ class AiReportOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        savePendingAiReport(simulation);
         outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
 
         CountDownLatch workerAStarted = new CountDownLatch(1);
@@ -397,6 +401,7 @@ class AiReportOutboxProcessorIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        savePendingAiReport(simulation);
         outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
 
         CountDownLatch workerAStarted = new CountDownLatch(1);
@@ -655,8 +660,13 @@ class AiReportOutboxProcessorIntegrationTest {
             User user = saveUser();
             Simulation simulation = saveClosedSimulation(user, asset);
             saveStats(simulation);
+            savePendingAiReport(simulation);
             outboxEventService.createAiReportRequested(user.getId(), simulation.getId());
         }
+    }
+
+    private void savePendingAiReport(Simulation simulation) {
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
     }
 
     private long countOutboxStatus(OutboxEventStatus status) {

@@ -26,10 +26,12 @@ import com.goldenhamster.whatif.repository.OutboxEventRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.SimulationStatsRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import com.goldenhamster.whatif.support.TestTags;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -42,6 +44,7 @@ import org.springframework.context.annotation.Primary;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @SpringBootTest
+@Tag(TestTags.INTEGRATION)
 class AiReportGenerateServiceIntegrationTest {
 
     @Autowired
@@ -74,11 +77,12 @@ class AiReportGenerateServiceIntegrationTest {
     }
 
     @Test
-    void ai_report가_없으면_PENDING으로_시작한_뒤_COMPLETED로_저장한다() {
+    void PENDING_ai_report를_COMPLETED로_저장한다() {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
         fakeAiReportClient.nextSummary = "AI 리포트 생성 완료";
 
         AiReportResponse response = generateSummary(user.getId(), simulation.getId());
@@ -98,6 +102,7 @@ class AiReportGenerateServiceIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
         fakeAiReportClient.nextSummary = "출처가 있는 리포트";
         fakeAiReportClient.nextCitations = List.of(new AiReportCitation(
                 "file_event",
@@ -187,6 +192,7 @@ class AiReportGenerateServiceIntegrationTest {
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
         saveStats(simulation);
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
         fakeAiReportClient.exception = new AiReportClientException(
                 "OpenAI 요청이 실패했습니다. (400 Bad Request) Invalid model: gpt-5.5"
         );
@@ -208,6 +214,7 @@ class AiReportGenerateServiceIntegrationTest {
         User user = saveUser();
         Asset asset = assetRepository.save(Asset.create(uniqueSymbol(), "Bitcoin"));
         Simulation simulation = saveClosedSimulation(user, asset);
+        aiReportRepository.saveAndFlush(AiReport.pending(simulation));
 
         AiReportResponse response = generateSummary(user.getId(), simulation.getId());
 

@@ -1,6 +1,8 @@
 package com.goldenhamster.whatif.controller;
 
 import com.goldenhamster.whatif.dto.ApiResponse;
+import com.goldenhamster.whatif.dto.ai.AiReportRequestStatus;
+import com.goldenhamster.whatif.dto.ai.response.AiReportRequestResponse;
 import com.goldenhamster.whatif.dto.ai.response.AiReportResponse;
 import com.goldenhamster.whatif.dto.ai.response.AiReportSourceContentResponse;
 import com.goldenhamster.whatif.dto.simulation.request.SimulationAdvanceRequest;
@@ -17,6 +19,7 @@ import com.goldenhamster.whatif.entity.IdempotencyOperation;
 import com.goldenhamster.whatif.idempotency.Idempotent;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.service.AiReportService;
+import com.goldenhamster.whatif.service.AiReportRequestService;
 import com.goldenhamster.whatif.service.AiReportSourceService;
 import com.goldenhamster.whatif.service.SimulationService;
 import com.goldenhamster.whatif.service.SimulationStatsService;
@@ -43,6 +46,7 @@ public class SimulationController {
     private final SimulationService simulationService;
     private final SimulationStatsService simulationStatsService;
     private final AiReportService aiReportService;
+    private final AiReportRequestService aiReportRequestService;
     private final AiReportSourceService aiReportSourceService;
 
     @GetMapping("/me/active")
@@ -103,6 +107,21 @@ public class SimulationController {
             @PathVariable Long simulationId
     ) {
         AiReportResponse response = aiReportService.getReport(authUser.id(), simulationId);
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @Idempotent(operation = IdempotencyOperation.CREATE_AI_REPORT)
+    @PostMapping("/{simulationId}/ai-report")
+    public ResponseEntity<ApiResponse<AiReportRequestResponse>> requestAiReport(
+            @AuthenticationPrincipal AuthUser authUser,
+            @PathVariable Long simulationId
+    ) {
+        AiReportRequestResponse response = aiReportRequestService.request(authUser.id(), simulationId);
+        if (response.requestStatus() == AiReportRequestStatus.ACCEPTED) {
+            return ResponseEntity
+                    .status(HttpStatus.ACCEPTED)
+                    .body(ApiResponse.of(HttpStatus.ACCEPTED, response));
+        }
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
