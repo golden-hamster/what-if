@@ -23,6 +23,7 @@ import com.goldenhamster.whatif.repository.OrderRepository;
 import com.goldenhamster.whatif.repository.PositionRepository;
 import com.goldenhamster.whatif.repository.SimulationRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import com.goldenhamster.whatif.support.TestTags;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,6 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -41,6 +43,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @SpringBootTest
+@Tag(TestTags.INTEGRATION)
 class TradingConcurrencyIntegrationTest {
 
     @Autowired

@@ -15,8 +15,10 @@ import com.goldenhamster.whatif.repository.AccountRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
 import com.goldenhamster.whatif.security.AuthUser;
 import com.goldenhamster.whatif.security.JwtTokenProvider;
+import com.goldenhamster.whatif.support.TestTags;
 import java.math.BigDecimal;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @Transactional
 @SpringBootTest
+@Tag(TestTags.INTEGRATION)
 class AuthServiceIntegrationTest {
 
     @Autowired

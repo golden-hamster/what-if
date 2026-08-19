@@ -10,8 +10,10 @@ import com.goldenhamster.whatif.exception.idempotency.IdempotencyKeyConflictExce
 import com.goldenhamster.whatif.exception.idempotency.IdempotencyRequestProcessingException;
 import com.goldenhamster.whatif.repository.IdempotencyKeyJdbcRepository;
 import com.goldenhamster.whatif.repository.UserRepository;
+import com.goldenhamster.whatif.support.TestTags;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @Transactional
 @SpringBootTest
+@Tag(TestTags.INTEGRATION)
 class IdempotencyServiceIntegrationTest {
 
     @Autowired

@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.goldenhamster.whatif.dto.outbox.OutboxEventJob;
 import com.goldenhamster.whatif.entity.OutboxEventType;
+import com.goldenhamster.whatif.support.TestTags;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -17,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Tag(TestTags.UNIT)
 class AiReportOutboxProcessorTest {
 
     @Mock

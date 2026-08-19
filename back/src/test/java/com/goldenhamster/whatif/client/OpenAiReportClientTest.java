@@ -20,11 +20,13 @@ import com.goldenhamster.whatif.dto.ai.AiReportPrompt;
 import com.goldenhamster.whatif.dto.ai.AiReportResult;
 import com.goldenhamster.whatif.dto.ai.AiReportRetrievalContext;
 import com.goldenhamster.whatif.exception.ai.AiReportClientException;
+import com.goldenhamster.whatif.support.TestTags;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -39,6 +41,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+@Tag(TestTags.UNIT)
 class OpenAiReportClientTest {
 
     private MockRestServiceServer server;
