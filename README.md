@@ -5,8 +5,11 @@
 ## 서비스 화면
 
 ### 거래 시뮬레이션
+<img width="2422" height="1212" alt="image" src="https://github.com/user-attachments/assets/ea7928cf-9ef9-4615-a45a-10e23c293434" />
 
 ### AI 거래 리포트
+<img width="710" height="838" alt="image" src="https://github.com/user-attachments/assets/19a466fb-052a-44df-9664-74878cbe7f43" />
+
 
 ## 기술 스택
 
